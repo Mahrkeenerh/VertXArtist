@@ -15,44 +15,26 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import bpy
 
-from . import (
-    eyedropper,
-    layers,
-    object_colors,
-    palettes,
-    preferences,
-    tool_panel,
-    transformations
-)
+from . import colors, prefs, ui
+from .core import table, undo, watch
 
 
-bl_info = {
-    "name": "VertX Artist",
-    "author": "Mahrkeenerh",
-    "doc_url": "https://github.com/Mahrkeenerh/VertXArtist",
-    "description": "Vertex coloring tool using Color Attributes",
-    "blender": (3, 4, 0),
-    "version": (3, 5, 3),
-    "location": "Edit Mode",
-    "category": "Paint",
-}
-
-
+# Order: services, preferences, colour tools, then the UI that reads all of them.
 def register():
-    eyedropper.register()
-    layers.register()
-    object_colors.register()
-    palettes.register()
-    preferences.register()
-    tool_panel.register()
-    transformations.register()
+    watch.register()
+    undo.register()
+    table.register()
+    for cls in prefs.classes:
+        bpy.utils.register_class(cls)
+    colors.register()
+    ui.register()
 
 
 def unregister():
-    eyedropper.unregister()
-    layers.unregister()
-    object_colors.unregister()
-    palettes.unregister()
-    preferences.unregister()
-    tool_panel.unregister()
-    transformations.unregister()
+    ui.unregister()
+    colors.unregister()
+    for cls in reversed(prefs.classes):
+        bpy.utils.unregister_class(cls)
+    table.unregister()
+    undo.unregister()
+    watch.unregister()

@@ -1,0 +1,65 @@
+"""Enable / disable / re-enable leaves no handlers, timers or WindowManager properties behind."""
+import os
+
+import addon_utils
+import bpy
+import vx
+
+PKG = os.environ["VX_PKG"]
+
+
+def leftovers():
+    out = []
+    for name in dir(bpy.app.handlers):
+        lst = getattr(bpy.app.handlers, name)
+        if isinstance(lst, list):
+            out += [f"{name}:{f.__name__}" for f in lst if getattr(f, "__name__", "").startswith("vertx")]
+    return out
+
+
+def state():
+    table, undo = vx.mod("core.table"), vx.mod("core.undo")
+    return dict(
+        handlers=leftovers(),
+        timers=[n for n, f in (("rescan", table._debounce._timer), ("undo", undo._push))
+                if bpy.app.timers.is_registered(f)],
+        wm=[n for n in ("vertx_swatches", "vertx_settings") if hasattr(bpy.types.WindowManager, n)],
+        idprops=[k for k in bpy.context.window_manager.keys() if k.startswith("vertx")],
+        tool_region=[f.__name__ for f in getattr(bpy.types.VIEW3D_PT_tools_active.draw, "_draw_funcs", [])
+                     if f.__module__.startswith(os.environ["VX_PKG"])],
+        classes=[n for n in ALWAYS + SIDEBAR
+                 for base in (bpy.types.Panel, bpy.types.Operator, bpy.types.PropertyGroup, bpy.types.AddonPreferences)
+                 if base.bl_rna_get_subclass_py(n) is not None],
+    )
+
+
+ALWAYS = ("VERTX_ARTIST_OT_set_color", "VERTX_ARTIST_OT_select_by_color", "VERTX_ARTIST_OT_adjust_hsv",
+          "VERTX_ARTIST_OT_add_color_layer", "VERTX_ARTIST_OT_convert_color_layer", "VertXSwatch", "VertXSettings",
+          "VertXPreferences", "VERTX_PT_preferences")
+SIDEBAR = ("VERTX_PT_header", "VERTX_PT_hsv", "VERTX_PT_object_colors")
+
+
+def test_enable_disable_cycles():
+    """Disabled in Edit Mode, with a live swatch session and every timer armed; in both panel locations."""
+    for location in ('TOOLS', 'NPANEL', 'TOOLS'):
+        vx.mod("prefs").get().panel_location = location
+        bpy.ops.wm.open_mainfile(filepath=vx.ROOT + "/docu/crocodile_demo.blend", load_ui=False)  # Edit Mode
+        table, live = vx.mod("core.table"), vx.mod("colors.live")
+        bpy.context.view_layer.update()
+        table.get()
+        s = state()
+        assert len(s["handlers"]) == 5 and s["wm"] == ["vertx_swatches", "vertx_settings"], s
+        if location == 'TOOLS':  # the tool region's draw function, no sidebar panels
+            assert s["tool_region"] == ["draw_tools"] and s["classes"] == list(ALWAYS), s
+        else:
+            assert s["tool_region"] == [] and s["classes"] == list(ALWAYS + SIDEBAR), s
+        bpy.context.window_manager.vertx_swatches[1].color = (0.3, 0.2, 0.1)  # live session + undo timer
+        table.mark_selection()
+        assert live._session is not None and state()["timers"] == ["rescan", "undo"]
+        addon_utils.disable(PKG, default_set=False)
+        s = state()
+        assert s == dict(handlers=[], timers=[], wm=[], idprops=[], tool_region=[], classes=[]), s
+        assert addon_utils.enable(PKG, default_set=False) is not None
+    assert len(state()["handlers"]) == 5, state()
+    vx.mod("core.table").get()  # works again after the cycles
+    assert len([s for s in vx.shown_swatches()]) == 7

@@ -1,0 +1,104 @@
+"""Colour attribute access: uint8 RGBA reads, bmesh loop resolution and targeted bmesh writes (no mode switching).
+
+Colours are display (sRGB) values: `color_srgb` outside Edit Mode, bmesh loop colours inside it. Both quantise to the
+same bytes. Corner indices are mesh loop indices (face order, as in `Mesh.polygons[i].loop_start`).
+`attribute.data` is empty in Edit Mode, so an edit-mode read goes through a temporary mesh.
+"""
+from contextlib import contextmanager
+from itertools import repeat
+
+import bmesh
+import bpy
+import numpy as np
+
+
+def in_edit_mode(ob):
+    """Asked of the mesh, not the object: of two objects sharing a mesh only one is in Edit Mode."""
+    return ob.data.is_editmode
+
+
+def usable(attr):
+    """The add-on works on byte colours per face corner only."""
+    return attr.data_type == 'BYTE_COLOR' and attr.domain == 'CORNER'
+
+
+@contextmanager
+def snapshot(ob):
+    """A mesh holding the object's current stored data: ob.data, or in Edit Mode a temporary copy of the edit
+    mesh that is removed on exit. Read everything needed from one snapshot."""
+    if not in_edit_mode(ob):
+        yield ob.data
+        return
+    tmp = bpy.data.meshes.new("vx_tmp")
+    try:
+        bmesh.from_edit_mesh(ob.data).to_mesh(tmp)
+        yield tmp
+    finally:
+        bpy.data.meshes.remove(tmp)
+
+
+def to_u8(x):
+    """Float colour values (0-1) -> uint8, as Blender stores them and its hex field shows them: in float32,
+    x * 255 + 0.5 truncated (0.7 -> 179, 0.9 -> 230; rounding in float64 gives 178, 229)."""
+    f = np.clip(np.asarray(x, np.float32), np.float32(0), np.float32(1))
+    return (f * np.float32(255) + np.float32(0.5)).astype(np.uint8)
+
+
+def colors_u8(me, layer):
+    """(n_corners, 4) uint8 RGBA of the named attribute on a snapshot mesh."""
+    attr = me.color_attributes[layer]
+    if not usable(attr):
+        raise ValueError(f"{layer}: {attr.data_type} on {attr.domain} is not a byte corner colour")
+    buf = np.empty(len(attr.data) * 4, np.float32)
+    attr.data.foreach_get("color_srgb", buf)
+    return to_u8(buf.reshape(-1, 4))
+
+
+def starts_of(me):
+    """Index of the first corner of every face of a snapshot mesh, in face order."""
+    out = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get("loop_start", out)
+    return out
+
+
+def loop_layer(bm, name):
+    """bmesh byte-colour loop layer for an attribute name, or None."""
+    return bm.loops.layers.color.get(name)
+
+
+def resolve_loops(bm, starts, corners):
+    """BMLoop references for corner indices (face by searchsorted on loop_start, then offset). Do once per
+    session, then write many times."""
+    corners = np.atleast_1d(np.asarray(corners, np.int64))
+    face = np.searchsorted(starts, corners, side="right") - 1
+    offset = corners - starts[face]
+    bm.faces.ensure_lookup_table()
+    faces = bm.faces
+    return [faces[f].loops[o] for f, o in zip(face.tolist(), offset.tolist())]
+
+
+def write_loops(loops, lay, rgba, mask=(True, True, True, True)):
+    """Set the masked channels (uint8 values) on loop references: one (4,) value for all loops, or (n, 4).
+
+    Measured on 2.49M corners: one value on all four channels as a whole-value assignment 0.13 s, on some channels
+    item by item 0.33 s; converting an (n, 4) array to Python lists alone costs 0.5 s, so callers group corners by
+    value where they can. (n, 4) on all channels: whole values, 0.3 s against 0.62 s item by item on 1M corners."""
+    rgba = np.asarray(rgba)
+    idx = [i for i in range(4) if mask[i]]
+    if len(idx) == 4:
+        vals = (rgba / 255).tolist()
+        for loop, v in zip(loops, repeat(vals) if rgba.ndim == 1 else vals):
+            loop[lay] = v
+        return
+    if rgba.ndim == 1:
+        pairs = [(i, v) for i, v in enumerate((rgba / 255).tolist()) if mask[i]]
+        for loop in loops:
+            c = loop[lay]
+            for i, v in pairs:
+                c[i] = v
+        return
+    cols = [(rgba[:, i] / 255).tolist() for i in idx]
+    for loop, *vals in zip(loops, *cols):
+        c = loop[lay]
+        for i, v in zip(idx, vals):
+            c[i] = v

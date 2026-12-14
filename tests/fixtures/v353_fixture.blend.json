@@ -1,0 +1,140 @@
+{
+ "object": {
+  "name": "FixtureCube",
+  "vrtxa_layers": [
+   {
+    "name": "Base",
+    "channels": "RGBA"
+   },
+   {
+    "name": "Paint",
+    "channels": "RGB"
+   },
+   {
+    "name": "Paint_alpha",
+    "channels": "A"
+   }
+  ],
+  "vrtxa_modification_stacks": [
+   {
+    "name": "StackA",
+    "base_layer": "Paint",
+    "index": 1,
+    "modifications": [
+     {
+      "node_name": "node_Multiply",
+      "input_node_name": "in_Multiply",
+      "blend_type": "Multiply",
+      "blend_layer": "flat color",
+      "blend_color": [
+       0.2,
+       0.4,
+       0.6
+      ],
+      "factor": 0.75,
+      "include": true
+     },
+     {
+      "node_name": "node_Overlay",
+      "input_node_name": "in_Overlay",
+      "blend_type": "Overlay",
+      "blend_layer": "Paint",
+      "blend_color": [
+       1.0,
+       0.5,
+       0.25
+      ],
+      "factor": 0.3,
+      "include": false
+     }
+    ]
+   },
+   {
+    "name": "StackB",
+    "base_layer": "Base",
+    "index": 0,
+    "modifications": []
+   }
+  ],
+  "vrtxa_modification_stack_enum": "StackB",
+  "color_attributes": [
+   "Base",
+   "Paint",
+   "Paint_alpha"
+  ]
+ },
+ "scene": {
+  "vrtxa_enable_editing": true,
+  "vrtxa_neg_axis": 0.25,
+  "vrtxa_pos_axis": 0.75,
+  "vrtxa_static_color": [
+   0.9,
+   0.1,
+   0.3
+  ],
+  "vrtxa_hue_change": 15,
+  "vrtxa_saturation_change": 20,
+  "vrtxa_value_change": 30,
+  "vrtxa_show_object_colors": false,
+  "vrtxa_active_color_index": 2,
+  "vrtxa_object_colors_index": 1,
+  "vrtxa_transformations_visible_enum": "Only Visible",
+  "vrtxa_object_colors": [
+   {
+    "color": [
+     1,
+     0,
+     0
+    ],
+    "index": 0
+   },
+   {
+    "color": [
+     0,
+     1,
+     0
+    ],
+    "index": 1
+   },
+   {
+    "color": [
+     0,
+     0,
+     1
+    ],
+    "index": 2
+   }
+  ],
+  "vrtxa_palettes": [
+   {
+    "name": "PaletteOne",
+    "index": 1,
+    "palette_colors": [
+     {
+      "name": "Red",
+      "color": [
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "name": "Teal",
+      "color": [
+       0,
+       0.5,
+       0.5
+      ]
+     }
+    ]
+   },
+   {
+    "name": "PaletteTwo",
+    "index": 0,
+    "palette_colors": []
+   }
+  ]
+ },
+ "generator": "v3.5.3 add-on enabled in Blender 5.2.5 LTS; props set by Python",
+ "note": "StackB.base_layer was never set: unset dynamic enum reads as item 0 (no key stored, spike code maps absent -> 0)."
+}

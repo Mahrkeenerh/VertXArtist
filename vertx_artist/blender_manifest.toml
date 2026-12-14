@@ -1,0 +1,18 @@
+schema_version = "1.0.0"
+
+id = "vertx_artist"
+version = "4.0.0"
+name = "VertX Artist"
+tagline = "Vertex colouring with colour layers, effects and path gradients"
+maintainer = "Mahrkeenerh"
+type = "add-on"
+
+website = "https://github.com/Mahrkeenerh/VertXArtist"
+tags = ["Paint", "Mesh", "3D View"]
+
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[build]
+# v3.5.3 assets that milestone 1 does not use (palette export header, Checkpoint icon).
+paths_exclude_pattern = ["__pycache__/", "/ccb_header.txt", "/white_flag.png"]

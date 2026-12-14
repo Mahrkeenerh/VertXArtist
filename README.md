@@ -76,7 +76,7 @@ Select all geometry with a specific color
 - Select vertices/faces by color with tolerance control
 - **HSV Ignore:** Select similar colors by ignoring specific channels
   - Example: Ignore Saturation & Value to select all "red" vertices
-- **Tolerance:** How much of a vertex's corners must match the color (vertices can have multiple colors per corner)
+- **Tolerance:** In face select mode, how much of a face may have other colors (in vertex and edge mode, every vertex with a corner of the color is selected)
 - Additive selection mode for complex selections
 
 

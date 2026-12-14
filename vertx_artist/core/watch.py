@@ -1,0 +1,93 @@
+"""The single handler hub: one registration per Blender event, many subscribers, plus a debounce helper."""
+import time
+
+import bpy
+from bpy.app.handlers import persistent
+
+EVENTS = ("depsgraph_update_post", "undo_pre", "undo_post", "redo_post", "load_post")
+_subs = {e: [] for e in EVENTS}
+_hooks = {}
+_registered = False
+
+
+def subscribe(event, fn):
+    """Call fn(*handler_args) on event. Adding the same fn twice is a no-op."""
+    if fn not in _subs[event]:
+        _subs[event].append(fn)
+
+
+def unsubscribe(event, fn):
+    if fn in _subs[event]:
+        _subs[event].remove(fn)
+
+
+def _make_hook(event):
+    @persistent
+    def hook(*args):
+        for fn in list(_subs[event]):
+            try:
+                fn(*args)
+            except Exception:
+                import traceback
+                traceback.print_exc()
+    hook.__name__ = f"vertx_{event}"
+    return hook
+
+
+def register():
+    global _registered
+    if _registered:
+        return
+    for e in EVENTS:
+        lst = getattr(bpy.app.handlers, e)
+        for old in [f for f in lst if getattr(f, "__name__", "") == f"vertx_{e}"]:
+            lst.remove(old)  # left behind by a module reload without unregister
+        _hooks[e] = _make_hook(e)
+        getattr(bpy.app.handlers, e).append(_hooks[e])
+    _registered = True
+
+
+def unregister():
+    global _registered
+    for e, hook in _hooks.items():
+        lst = getattr(bpy.app.handlers, e)
+        if hook in lst:
+            lst.remove(hook)
+    _hooks.clear()
+    for lst in _subs.values():
+        lst.clear()
+    _registered = False
+
+
+class Debounce:
+    """Run fn once, `delay` seconds after the last call(). Re-arming restarts the wait."""
+
+    def __init__(self, fn, delay=0.2):
+        self.fn, self.delay = fn, delay
+        self._deadline = None
+        self._timer = self._tick  # one stable bound method: timers match callbacks by identity
+
+    def _tick(self):
+        if self._deadline is None:
+            return None
+        left = self._deadline - time.monotonic()
+        if left > 0:
+            return left
+        self._deadline = None
+        self.fn()
+        if self._deadline is not None:  # fn re-armed us
+            return max(0.0, self._deadline - time.monotonic())
+        return None
+
+    def call(self, delay=None):
+        """(Re)arm: run fn `delay` seconds from now (default: the delay given at creation)."""
+        delay = self.delay if delay is None else delay
+        self._deadline = time.monotonic() + delay
+        # Always check: a file load drops timers while the deadline stays set.
+        if not bpy.app.timers.is_registered(self._timer):
+            bpy.app.timers.register(self._timer, first_interval=delay)
+
+    def cancel(self):
+        self._deadline = None
+        if bpy.app.timers.is_registered(self._timer):
+            bpy.app.timers.unregister(self._timer)
