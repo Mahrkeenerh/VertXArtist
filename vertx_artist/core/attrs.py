@@ -17,6 +17,11 @@ def in_edit_mode(ob):
     return ob.data.is_editmode
 
 
+def is_path(me):
+    """A gradient's path mesh (flags its pinned stops in `vx_stop`, see gradients/path.py): no tool edits its colours."""
+    return "vx_stop" in me.attributes
+
+
 def usable(attr):
     """The add-on works on byte colours per face corner only."""
     return attr.data_type == 'BYTE_COLOR' and attr.domain == 'CORNER'
@@ -24,17 +29,19 @@ def usable(attr):
 
 @contextmanager
 def snapshot(ob):
-    """A mesh holding the object's current stored data: ob.data, or in Edit Mode a temporary copy of the edit
-    mesh that is removed on exit. Read everything needed from one snapshot."""
+    """A mesh holding the object's current stored data: ob.data, or in Edit Mode a temporary copy of the edit mesh
+    that is removed on exit. Read everything needed from one snapshot.
+
+    The copy is made in a datablock store of its own (`temp_data`), not in the file: adding or removing a datablock
+    of the file in Edit Mode makes Blender store the whole file with its next undo step, and Ctrl+Z to a step before
+    that one then also resets settings changed by hand in Edit Mode (a modifier's Edit Mode display, say)."""
     if not in_edit_mode(ob):
         yield ob.data
         return
-    tmp = bpy.data.meshes.new("vx_tmp")
-    try:
+    with bpy.data.temp_data() as data:
+        tmp = data.meshes.new("vx_tmp")
         bmesh.from_edit_mesh(ob.data).to_mesh(tmp)
         yield tmp
-    finally:
-        bpy.data.meshes.remove(tmp)
 
 
 def to_u8(x):

@@ -6,6 +6,11 @@ def _relocate(self, context):
     ui.relocate()
 
 
+def _resize(self, context):
+    from .gradients import objects
+    objects.resize_all()
+
+
 class VertXPreferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
@@ -25,13 +30,34 @@ class VertXPreferences(bpy.types.AddonPreferences):
         name="List Above", description=("Above this many colors, Object Colors scroll in a list box (as tall as the grid "
                                         "of this many colors; drag its handle to resize it)"),
         default=60, min=1, soft_max=1000)
+    gradient_path_size: bpy.props.FloatProperty(
+        name="Gradient Path Size", description="Thickness of the gradients' tubes (display only)",
+        default=1.0, min=0.01, soft_min=0.1, soft_max=5.0, update=_resize)
+    gradient_stop_size: bpy.props.FloatProperty(
+        name="Gradient Stop Size", description="Size of the gradients' stop markers (display only)",
+        default=1.0, min=0.01, soft_min=0.1, soft_max=5.0, update=_resize)
 
     def draw(self, context):
-        layout = self.layout
-        layout.prop(self, "panel_location")
-        layout.prop(self, "object_color_columns")
-        layout.prop(self, "selection_tolerance")
-        layout.prop(self, "list_threshold")
+        draw(self.layout, self)
+
+
+def draw(layout, p):
+    """Every preference, in three groups (the add-on preferences and the colour panel's gear show this)."""
+    layout.prop(p, "panel_location")
+    col = layout.column(align=True)
+    col.label(text="Object Colors")
+    col.prop(p, "object_color_columns")
+    col.prop(p, "list_threshold")
+    col.prop(p, "selection_tolerance")
+    col = layout.column(align=True)
+    col.label(text="Gradients")
+    draw_gradients(col, p)
+
+
+def draw_gradients(layout, p):
+    """(the Effects panel's gear shows these alone)"""
+    layout.prop(p, "gradient_path_size")
+    layout.prop(p, "gradient_stop_size")
 
 
 def get():

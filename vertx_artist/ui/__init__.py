@@ -1,6 +1,7 @@
 """The 3D View UI, laid out as v3.5.3: a header box (Set Color), an "HSV Adjust" box and an "Adjust Object Colors"
 box. In the left tool region (default) they are drawn above the tools; in the sidebar ("VertX Artist" tab) each is
 its own panel. Removed on purpose since v3.5.3: Checkpoint, Refresh, palettes (come back in M5), the pie menu.
+The "Effects" panel lives in Properties > Object Data (ui/effects.py).
 New since v3.5.3: the "Active Layers" list (only when the edited meshes use several layer names, or the one they use
 is switched off) and the scrolling list box for long swatch lists."""
 import math
@@ -9,7 +10,8 @@ import bpy
 
 from .. import prefs
 from ..colors import live, setup
-from ..core import table
+from ..core import attrs, table
+from . import effects
 
 LIST_MIN_ROWS = 3  # the list box's handle shrinks it down to this many rows
 
@@ -40,14 +42,9 @@ def draw_header(layout, context):
     col.enabled = usable_layer(context)
     col.operator("vertx_artist.set_color", text="", icon='CHECKMARK').use_static = True
 
-    if editing_mesh(context) and table.layer_of(context.active_object) is None:
-        attr = context.active_object.data.color_attributes.active_color
-        row = box.row()
-        row.alert = True
-        if attr is None:
-            row.operator("vertx_artist.add_color_layer", text="Add Color Layer")
-        else:
-            row.operator("vertx_artist.convert_color_layer", text=f"Convert '{attr.name}' to Byte Color")
+    ob = context.active_object
+    if editing_mesh(context) and table.layer_of(ob) is None and not attrs.is_path(ob.data):  # (no tool edits a path)
+        setup.draw_fix(box, ob)
 
 
 def draw_skipped(layout, context):
@@ -287,18 +284,11 @@ class VERTX_PT_preferences(bpy.types.Panel):
     bl_idname = "VERTX_PT_preferences"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'WINDOW'
-    bl_ui_units_x = 14  # wide enough for "Default Selection Tolerance"
+    bl_ui_units_x = 16  # wide enough for "Panel Location" beside its value
 
     def draw(self, context):
-        p = prefs.get()
-        layout = self.layout
-        layout.label(text="Preferences")
-        row = layout.row()
-        row.label(text="Panel Location:")
-        row.prop(p, "panel_location", text="")
-        layout.prop(p, "object_color_columns", text="Object Color Columns")
-        layout.prop(p, "selection_tolerance", text="Default Selection Tolerance")
-        layout.prop(p, "list_threshold")
+        self.layout.label(text="Preferences")
+        prefs.draw(self.layout, prefs.get())
 
 
 SIDEBAR = (VERTX_PT_header, VERTX_PT_hsv, VERTX_PT_layers, VERTX_PT_object_colors)
@@ -320,14 +310,14 @@ def relocate():
 
 
 def register():
-    """The popover and the list type always; the colour UI where the preference puts it."""
-    bpy.utils.register_class(VERTX_PT_preferences)
-    bpy.utils.register_class(VERTX_UL_swatches)
+    """The popover, the list type and the Effects panel always; the colour UI where the preference puts it."""
+    for cls in (VERTX_PT_preferences, VERTX_UL_swatches) + effects.classes:
+        bpy.utils.register_class(cls)
     relocate()
 
 
 def unregister():
     bpy.types.VIEW3D_PT_tools_active.remove(draw_tools)
-    for cls in SIDEBAR + (VERTX_PT_preferences, VERTX_UL_swatches):
+    for cls in SIDEBAR + (VERTX_PT_preferences, VERTX_UL_swatches) + effects.classes:
         if cls.is_registered:
             bpy.utils.unregister_class(cls)

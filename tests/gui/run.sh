@@ -8,6 +8,10 @@
 #  - when a Vulkan run dies before the scenario started (no "GUI GPU:" line: a crash at GPU start-up), it is
 #    run once more on OpenGL. A run that started is never repeated: its result stands.
 # The harness prints the backend it got as its first line ("GUI GPU: VULKAN | <device>").
+# A Python error while the scenario file loads makes Blender exit with code 1 (--python-exit-code) instead of leaving
+# a window open. Every run is cut off after VX_TIMEOUT seconds (default 120; exit code 124): a script that runs
+# longer (a stress walk, say) must set VX_TIMEOUT itself, to about twice its expected time.
+[ -n "$BASH_VERSION" ] || exec bash "$0" "$@"  # started as "sh run.sh": the script needs bash
 BLENDER=${BLENDER:-/opt/games/steam_library/steamapps/common/Blender/blender}
 GPU=${VX_GPU:-vulkan}
 S="$1"; shift
@@ -15,8 +19,9 @@ export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
 run() {  # run <backend> [args...]
     local gpu=$1; shift
-    xvfb-run -a -s "-screen 0 1600x900x24" "$BLENDER" --factory-startup --enable-event-simulate --gpu-backend "$gpu" \
-        --python-expr "import sys; sys.dont_write_bytecode = True" --python "$S" -- "$@"
+    timeout -k 5 "${VX_TIMEOUT:-120}" \
+        xvfb-run -a -s "-screen 0 1600x900x24" "$BLENDER" --factory-startup --enable-event-simulate --gpu-backend "$gpu" \
+        --python-expr "import sys; sys.dont_write_bytecode = True" --python-exit-code 1 --python "$S" -- "$@"
 }
 
 if [ "$GPU" != vulkan ]; then

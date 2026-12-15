@@ -128,18 +128,21 @@ class Table:
 
 
 def edit_objects():
-    """{mesh session_uid: object} for the meshes in Edit Mode (one object per mesh). Walks the view layer:
-    `context.objects_in_mode_unique_data` does not exist inside depsgraph handlers."""
+    """{mesh session_uid: object} for the meshes in Edit Mode (one object per mesh), gradient paths left out (no colour
+    tool works on them). Walks the view layer: `context.objects_in_mode_unique_data` does not exist inside depsgraph
+    handlers."""
     vl = bpy.context.view_layer
     act = vl.objects.active
     if act is None or act.mode != 'EDIT':  # objects enter Edit Mode together with the active one
         return {}
-    return {ob.data.session_uid: ob for ob in vl.objects if ob.mode == 'EDIT' and ob.type == 'MESH'}
+    return {ob.data.session_uid: ob for ob in vl.objects
+            if ob.mode == 'EDIT' and ob.type == 'MESH' and not attrs.is_path(ob.data)}
 
 
 def layer_of(ob):
-    """Name of the layer the tools work on for this object (its active colour attribute, if usable), or None."""
-    if ob is None or ob.type != 'MESH':
+    """Name of the layer the tools work on for this object (its active colour attribute, if usable), or None (also
+    for a gradient's path)."""
+    if ob is None or ob.type != 'MESH' or attrs.is_path(ob.data):
         return None
     attr = ob.data.color_attributes.active_color
     return attr.name if attr is not None and attrs.usable(attr) else None
@@ -359,6 +362,11 @@ def own_age():
     return time.monotonic() - _own_at
 
 
+def last_own_write():
+    """When our last live write was (time.monotonic()): a new value with each one."""
+    return _own_at
+
+
 def _signature():
     """(what is in scope, select mode): neither has a depsgraph flag of its own. Scope: the active object and its
     mode, every edited mesh with its layer, the switched-off layer names."""
@@ -390,7 +398,7 @@ def _on_depsgraph(scene, depsgraph):
         if not isinstance(me, bpy.types.Mesh):
             continue
         me = me.original  # updates carry evaluated copies, whose session_uid is 0
-        if me.session_uid not in watched and not me.is_editmode:
+        if me.session_uid not in watched and (not me.is_editmode or attrs.is_path(me)):
             continue
         if u.is_updated_geometry:
             kind = _pending.pop(me.session_uid, None)  # the echo of our own change, consumed

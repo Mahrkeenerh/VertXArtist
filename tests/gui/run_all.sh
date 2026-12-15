@@ -62,7 +62,7 @@ start() {  # start "name LOCATION"
     local name=${1% *} loc=${1#* } dir="$OUT/${1/ /-}"
     mkdir -p "$dir"
     # TMPDIR: run.sh, xvfb-run and the add-on loader (vxdev_* folders) put their temporary files in the run's folder
-    VX_LOCATION=$loc VX_SCRATCH=$dir TMPDIR=$dir \
+    VX_LOCATION=$loc VX_SCRATCH=$dir TMPDIR=$dir VX_TIMEOUT=$TIMEOUT \
         setsid timeout -k 5 "$TIMEOUT" "$HERE/run.sh" "$HERE/$name.py" > "$dir/log.txt" 2>&1 < /dev/null &
     pid_run[$!]=$1
     pid_start[$!]=$EPOCHREALTIME

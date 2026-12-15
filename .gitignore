@@ -1,6 +1,7 @@
 versions
 OVERHAUL_PLAN.md
 tests/manual/*.blend
+tests/manual/*/*.blend
 *.blend1
 __pycache__/
 docu/crocodile_shaded_big.blend

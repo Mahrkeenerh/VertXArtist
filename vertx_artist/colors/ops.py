@@ -257,6 +257,7 @@ class VERTX_OT_toggle_layer(bpy.types.Operator):
 
     def execute(self, context):
         undo.flush()
+        undo.store_file()  # (a scene setting: Edit Mode's undo steps store only meshes otherwise)
         hidden = context.scene.vertx_hidden_layers
         i = hidden.find(self.name)
         if i >= 0:

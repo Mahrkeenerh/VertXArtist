@@ -1,6 +1,7 @@
-"""Every manual test file (tests/manual/*.blend) opens with its own UI: Edit Mode, attribute colours shown, the tool
-region wide, the colour panel drawing without errors. Also: mixed-corner counts in the README = what the operator
-selects. One screenshot per file."""
+"""Every manual test file (tests/manual/m*/*.blend) opens with its own UI: attribute colours shown, the tool region wide;
+the M1 files in Edit Mode with the colour panel drawing without errors, the M2 files (m2_*) in their README's mode with
+the Properties editor on the Object Data tab and the Effects panel drawing without errors. Also: mixed-corner counts in
+the README = what the operator selects. One screenshot per file."""
 import importlib.util
 import os
 import sys
@@ -21,20 +22,31 @@ def scenario():
     load_addon()
     vx.mod("prefs").get().panel_location = 'TOOLS'
     draws, errors = watch_draws()
+    effect_draws, effect_errors = show_effects_panel()
     for name, _ in make.SCENARIOS:
-        bpy.ops.wm.open_mainfile(filepath=os.path.join(MANUAL, name + ".blend"))  # with its UI
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(MANUAL, make.folder(name), name + ".blend"))  # with its UI
         yield from drawn("viewport", f"{name} drawn")
         yield from wait_settled()
-        draws[0] = 0
-        yield from drawn()  # (redraws every area)
+        m2 = name.startswith("m2_")
+        edit = not m2 or name in ("m2_f_selection_masks", "m2_h_tools_with_effects", "m2_i_heavy_effects")
+        draws[0] = effect_draws[0] = 0
+        if edit:
+            yield from drawn()  # (redraws every area)
         area = view3d()
         t = region(area, 'TOOLS')
         sh = area.spaces.active.shading
-        assert bpy.context.mode == 'EDIT_MESH', name
+        assert bpy.context.mode == ('EDIT_MESH' if edit else 'OBJECT'), name
         assert sh.type == 'SOLID' and sh.color_type == ('MATERIAL' if name == "d_bare_mesh" else 'VERTEX'), name
         assert abs(t.width - TOOLS_WIDTH) <= 2, (name, t.width)  # the width harness.LAYOUT was measured at
-        assert sh.type == 'SOLID' and area.spaces.active.overlay.show_stats == (name == "c_mixed_corners"), name
-        assert draws[0] > 0 and not errors, (name, draws[0], errors[:1])
+        stats = name in ("c_mixed_corners", "m2_f_selection_masks")
+        assert sh.type == 'SOLID' and area.spaces.active.overlay.show_stats == stats, name
+        assert (draws[0] > 0 or not edit) and not errors, (name, draws[0], errors[:1])
+        if m2:
+            props = next(a for a in win().screen.areas if a.type == 'PROPERTIES')
+            assert props.spaces.active.context == 'DATA', name
+            props.tag_redraw()
+            yield from wait_until(lambda: effect_draws[0] > 0, f"{name}: the Effects panel drawn")
+            assert not effect_errors, (name, effect_errors[:1])
         print(name, "ok:", shot("manual_" + name), flush=True)
         if name == "c_mixed_corners":
             check_mixed()
@@ -54,7 +66,7 @@ def check_families():
     """README numbers of b_shade_families = the operator's selections from the first swatch."""
     import re
     import bmesh
-    text = open(os.path.join(MANUAL, "README.md")).read().split("## b_shade_families")[1].split("## c_")[0]
+    text = open(os.path.join(MANUAL, "m1", "README.md")).read().split("## b_shade_families")[1].split("## c_")[0]
     text = text[text.index("1. Click"):]
     nums = [int(n) for n in re.findall(r"(\d+) faces", text)]
     cases = [dict(), dict(hsv_tolerance=0.3), dict(hsv_tolerance=0.15),
@@ -75,7 +87,7 @@ def check_multi():
     """README numbers of f_multi_object = what the panel lists and the operator selects, Mask on and off."""
     import re
     import bmesh
-    text = open(os.path.join(MANUAL, "README.md")).read().split("## f_multi_object")[1].split("## g_")[0]
+    text = open(os.path.join(MANUAL, "m1", "README.md")).read().split("## f_multi_object")[1].split("## g_")[0]
     swatches_on, white_on, swatches_off, white_off = (int(re.search(p, text).group(1)) for p in (
         r"Swatches: (\d+)", r"(\d+) faces selected", r"\((\d+) swatches\)", r"selects\s+(\d+) faces"))
     table = vx.mod("core.table")
@@ -97,7 +109,7 @@ def check_multi():
 def check_wrong_types():
     """README number of e_wrong_types = the swatches after Convert."""
     import re
-    text = open(os.path.join(MANUAL, "README.md")).read().split("## e_wrong_types")[1].split("## f_")[0]
+    text = open(os.path.join(MANUAL, "m1", "README.md")).read().split("## e_wrong_types")[1].split("## f_")[0]
     n = int(re.search(r"(\d+) swatches", text).group(1))
     bpy.ops.vertx_artist.convert_color_layer()
     t = vx.mod("core.table").get()
@@ -114,7 +126,7 @@ def check_mixed():
     want = {(m, t, c): len(make.reference_selection(ob, "Color", c, m, t))
             for m in ("face", "vert") for t in (0.0, 0.25, 0.5, 0.75, 1.0) for c in ((220, 30, 30), (30, 60, 220))}
     bpy.ops.object.mode_set(mode='EDIT')
-    readme = open(os.path.join(MANUAL, "README.md")).read()
+    readme = open(os.path.join(MANUAL, "m1", "README.md")).read()
     for (m, t, c), n in want.items():
         bpy.context.tool_settings.mesh_select_mode = (False, False, True) if m == "face" else (True, False, False)
         bpy.ops.mesh.select_all(action='DESELECT')

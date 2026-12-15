@@ -526,3 +526,52 @@ def type_hex(x, y, rgb):
         win().event_simulate(type=k, value='RELEASE', x=x, y=y)
         yield PACE
     key('RET', x, y); yield PACE
+
+
+def bind_keys(binds):
+    """Test-only shortcuts, {key: (operator idname, {property: value})}, in the add-on keyconfig's Window keymap: a key
+    press runs the operator the way a button click does (invoke, an undo step, the redo panel)."""
+    km = bpy.context.window_manager.keyconfigs.addon.keymaps.new("Window", space_type='EMPTY', region_type='WINDOW')
+    for k, (idname, props) in binds.items():
+        kmi = km.keymap_items.new(idname, k, 'PRESS')
+        for name, value in props.items():
+            setattr(kmi.properties, name, value)
+
+
+def run_key(k, what, dialog=None):
+    """Generator: press `k` over the viewport and wait until the operator it runs (`what`) has run. A dialog it opens
+    (Add Effect with a selection asks "Selection Only") is confirmed with Enter; `dialog` True / False: assert that
+    it opened / did not."""
+    before = last_op()
+    key(k, 700, 450)
+    yield 0.3
+    asked = last_op() == before
+    assert dialog is None or dialog == asked, f"{what}: dialog {'did not open' if dialog else 'opened'}"
+    if asked:
+        key('RET', 700, 450)
+    yield from op_ran(before, what)
+
+
+def show_effects_panel():
+    """The Properties editor on the Object Data tab (where the Effects panel is) and a counter of the panel's draws:
+    returns ([count], [tracebacks])."""
+    props = next(a for a in win().screen.areas if a.type == 'PROPERTIES')
+    props.spaces[0].context = 'DATA'
+    panel = vx.mod("ui.effects").VERTX_PT_effects
+    draws, errors = [0], []
+    draw = panel.draw
+
+    def counted(self, context):
+        draws[0] += 1
+        try:
+            draw(self, context)
+        except Exception:
+            errors.append(traceback.format_exc())
+            raise
+    panel.draw = counted
+    return draws, errors
+
+
+def stored_and_shown(ob, layer):
+    """(stored, evaluated) uint8 colours of a layer."""
+    return vx.read_u8(ob, layer), vx.evaluated(ob, layer)

@@ -1,8 +1,9 @@
 """First run: one click from a mesh without a usable colour layer to visible colours (v3.5.3's Batch Color Init
-folded in). The header shows the button for the active object's case, the skip line of Adjust Object Colors the
-buttons for the other objects' cases; each fixes every mesh being edited that is in its case (no active colour layer:
-Add; an active one of another type: Convert), without leaving Edit Mode. Meshes whose active layer is usable are never
-touched."""
+folded in). The header (and in Object Mode the Effects panel) shows the button for the active object's case, the skip
+line of Adjust Object Colors the buttons for the other objects' cases; each fixes every mesh it targets that is in its
+case (no active colour layer: Add; an active one of another type: Convert): in Edit Mode the meshes being edited,
+without leaving it; in Object Mode the selected meshes and the active one. Meshes whose active layer is usable are
+never touched."""
 import bmesh
 import bpy
 import numpy as np
@@ -13,11 +14,14 @@ NAME = "Color"  # Blender's own default name, and v3.5.3's Batch Color Init's
 
 
 def finish(me, name, render):
-    """Make the layer `name` active and `render` the render colour, and update the edit mesh."""
+    """Make the layer `name` active and `render` the render colour, and update the mesh."""
     cas = me.color_attributes
     cas.active_color_name = name
     cas.render_color_index = cas.find(render)
-    bmesh.update_edit_mesh(me, loop_triangles=False, destructive=False)
+    if me.is_editmode:
+        bmesh.update_edit_mesh(me, loop_triangles=False, destructive=False)
+    else:
+        me.update()
 
 
 def show_attribute_colors(context):
@@ -37,18 +41,38 @@ def case(ob):
     return 'ADD' if attr is None else None if attrs.usable(attr) else 'CONVERT'
 
 
+def targets(context):
+    """The meshes the buttons fix: the meshes being edited in Edit Mode; in Object Mode the selected meshes and the
+    active one (gradient paths left out)."""
+    if context.mode == 'EDIT_MESH':
+        return list(table.edit_objects().values())
+    if context.mode != 'OBJECT':
+        return []
+    obs = {*context.selected_objects, context.active_object} - {None}
+    return [ob for ob in obs if ob.type == 'MESH' and not attrs.is_path(ob.data)]
+
+
 def poll_case(context, which):
-    """Edit Mode on a mesh, and some mesh being edited is in this case."""
-    ob = context.active_object
-    return (context.mode == 'EDIT_MESH' and ob is not None and ob.type == 'MESH'
-            and any(case(o) == which for o in table.edit_objects().values()))
+    """Some mesh the buttons target is in this case."""
+    return any(case(o) == which for o in targets(context))
+
+
+def draw_fix(layout, ob):
+    """The button for the active mesh's case (red: the tools cannot work on it yet)."""
+    row = layout.row()
+    row.alert = True
+    if case(ob) == 'ADD':
+        row.operator("vertx_artist.add_color_layer")
+    else:
+        row.operator("vertx_artist.convert_color_layer",
+                     text=f"Convert '{ob.data.color_attributes.active_color.name}' to Byte Color")
 
 
 class VERTX_OT_add_color_layer(bpy.types.Operator):
     bl_idname = "vertx_artist.add_color_layer"
     bl_label = "Add Color Layer"
-    bl_description = ("Add a white Byte Color layer on face corners to every mesh being edited that has no active "
-                      "color layer, make it active, and show attribute colors in solid shading")
+    bl_description = ("Add a white Byte Color layer on face corners to every mesh being edited (Object Mode: selected) "
+                      "that has no active color layer, make it active, and show attribute colors in solid shading")
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -58,7 +82,7 @@ class VERTX_OT_add_color_layer(bpy.types.Operator):
     def execute(self, context):
         undo.flush()
         done = 0
-        for ob in table.edit_objects().values():
+        for ob in targets(context):
             if case(ob) == 'ADD':
                 name = ob.data.color_attributes.new(NAME, 'BYTE_COLOR', 'CORNER').name  # white; "Color" unless taken
                 finish(ob.data, name, name)
@@ -87,7 +111,7 @@ class VERTX_OT_convert_color_layer(bpy.types.Operator):
     bl_idname = "vertx_artist.convert_color_layer"
     bl_label = "Convert to Byte Color"
     bl_description = ("Convert the active color layer to Byte Color on face corners (same name and colors), on every "
-                      "mesh being edited whose active color layer is of another type")
+                      "mesh being edited (Object Mode: selected) whose active color layer is of another type")
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -95,10 +119,10 @@ class VERTX_OT_convert_color_layer(bpy.types.Operator):
         return poll_case(context, 'CONVERT')
 
     def execute(self, context):
-        # Blender's geometry.color_attribute_convert refuses Edit Mode, so: read through a snapshot, rebuild in bmesh.
+        # Blender's geometry.color_attribute_convert refuses Edit Mode, so: read through a snapshot, write it back.
         undo.flush()
         done = 0
-        for ob in table.edit_objects().values():
+        for ob in targets(context):
             if case(ob) != 'CONVERT':
                 continue
             me = ob.data
@@ -108,9 +132,12 @@ class VERTX_OT_convert_color_layer(bpy.types.Operator):
             render = cas[cas.render_color_index].name if cas.render_color_index >= 0 else name  # by name: indices shift
             rgba = corner_bytes(ob, name)
             cas.remove(old)
-            cas.new(name, 'BYTE_COLOR', 'CORNER')
-            bm = bmesh.from_edit_mesh(me)
-            attrs.write_loops([loop for f in bm.faces for loop in f.loops], attrs.loop_layer(bm, name), rgba)
+            new = cas.new(name, 'BYTE_COLOR', 'CORNER')
+            if me.is_editmode:
+                bm = bmesh.from_edit_mesh(me)
+                attrs.write_loops([loop for f in bm.faces for loop in f.loops], attrs.loop_layer(bm, name), rgba)
+            else:
+                new.data.foreach_set("color_srgb", (rgba / 255).astype(np.float32).ravel())
             finish(me, name, render)
             done += 1
         show_attribute_colors(context)
