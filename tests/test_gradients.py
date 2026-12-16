@@ -866,3 +866,95 @@ def test_restore_rewrites_no_size_that_is_already_right():
     finally:
         bpy.app.handlers.depsgraph_update_post.remove(seen)
     assert display not in updated and ob not in updated, updated
+
+
+def _middle_point(gob):
+    """Edit Mode on the gradient: its one segment subdivided, the new middle point no stop; nothing selected."""
+    vx.activate(gob)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bm = bmesh.from_edit_mesh(gob.data)
+    bm.edges.ensure_lookup_table()
+    new = bmesh.ops.subdivide_edges(bm, edges=[bm.edges[0]], cuts=1)["geom_split"]
+    vert = next(v for v in new if isinstance(v, bmesh.types.BMVert))
+    vert[bm.verts.layers.float["vx_stop"]] = 0.0
+    for v in bm.verts:
+        v.select_set(False)
+    bm.select_flush(False)
+    bmesh.update_edit_mesh(gob.data)
+    bpy.context.view_layer.update()
+    return vert.index
+
+
+def _select(gob, indices):
+    bm = bmesh.from_edit_mesh(gob.data)
+    bm.verts.ensure_lookup_table()
+    for v in bm.verts:
+        v.select_set(v.index in indices)
+    bmesh.update_edit_mesh(gob.data)
+
+
+def test_set_color_on_selected_pinned_stops():
+    """Edit Mode on a gradient's path: Set Color colours the pinned stops at the selected points, through the stop
+    list: the points' colours and the core group's ramp follow, the stack shows it; other stops keep theirs. The
+    header shows Set Color enabled and none of the other colour tools."""
+    ob, ng, gob = gradient_scene()
+    g = gob.vertx_gradient
+    mid = _middle_point(gob)
+    _select(gob, {mid})
+    assert stop_op("stop_pin", gob) == {'FINISHED'}
+    assert stop_op("stop_add", gob, index=0) == {'FINISHED'}  # a percentage stop between Start and Point 2
+    before = [(s.kind, tuple(s.color), s.percent) for s in g.stops]
+    assert [k for k, _, _ in before] == [path.PINNED, path.PERCENT, path.PINNED, path.PINNED]
+    starts = path.read_path(gob.data)["start"]
+    start = starts.index(max(starts))
+    _select(gob, {start, mid})
+    log = []
+    vx.mod("ui").draw_tools(type("Panel", (), {"layout": Layout(log)})(), bpy.context)
+    assert "vertx_artist.set_color" in log and "vertx_artist.adjust_hsv" not in log, log
+    assert bpy.ops.vertx_artist.set_color.poll() and not bpy.ops.vertx_artist.adjust_hsv.poll()
+    shown = vx.evaluated(ob, "Base")
+    col = (0.2, 0.4, 0.6)
+    assert bpy.ops.vertx_artist.set_color('EXEC_DEFAULT', color=col) == {'FINISHED'}
+    after = [(s.kind, tuple(s.color), s.percent) for s in g.stops]
+    assert np.allclose(after[0][1], col) and np.allclose(after[2][1], col)
+    assert after[1] == before[1] and after[3] == before[3], "a stop that was not selected changed"
+    assert [(k, p) for k, _, p in after] == [(k, p) for k, _, p in before]
+    p = path.read_path(gob.data)
+    assert np.allclose(p["color"][start], col) and np.allclose(p["color"][mid], col)
+    ramp = [tuple(e.color)[:3] for e in g.core.nodes["ramp"].color_ramp.elements]
+    assert np.allclose(ramp[0], col) and np.allclose(ramp[2], col), ramp
+    assert (vx.evaluated(ob, "Base") != shown).any(), "the stack did not follow"
+    bpy.ops.object.mode_set(mode='OBJECT')
+    assert [(s.kind, tuple(s.color), s.percent) for s in g.stops] == after  # a sync on leaving keeps them
+
+
+def test_set_color_with_no_pinned_stop_selected():
+    ob, ng, gob = gradient_scene()
+    g = gob.vertx_gradient
+    mid = _middle_point(gob)
+    before = [(s.kind, tuple(s.color), s.percent) for s in g.stops]
+    for sel in (set(), {mid}):  # nothing; a point that is no stop
+        _select(gob, sel)
+        assert bpy.ops.vertx_artist.set_color('EXEC_DEFAULT', color=(1, 0, 0)) == {'CANCELLED'}
+        assert [(s.kind, tuple(s.color), s.percent) for s in g.stops] == before
+    bpy.ops.object.mode_set(mode='OBJECT')
+    assert not bpy.ops.vertx_artist.set_color.poll()  # Object Mode, the gradient selected: no colour layer to set
+
+
+def test_set_color_with_a_mesh_and_a_gradient_in_edit_mode():
+    """Both in Edit Mode: Set Color colours the selected corners of the mesh and the selected pinned stops."""
+    ob, ng, gob = gradient_scene()
+    bpy.ops.object.mode_set(mode='OBJECT')
+    ob.select_set(True)
+    gob.select_set(True)
+    bpy.context.view_layer.objects.active = gob
+    bpy.ops.object.mode_set(mode='EDIT')
+    assert ob.data.is_editmode and gob.data.is_editmode
+    starts = path.read_path(gob.data)["start"]
+    _select(gob, {starts.index(max(starts))})
+    _select(ob, set(range(len(ob.data.vertices))))
+    bpy.context.view_layer.update()
+    assert bpy.ops.vertx_artist.set_color('EXEC_DEFAULT', color=(0.2, 0.4, 0.6)) == {'FINISHED'}
+    assert np.allclose(tuple(gob.vertx_gradient.stops[0].color), (0.2, 0.4, 0.6))
+    bpy.ops.object.mode_set(mode='OBJECT')
+    assert (vx.read_u8(ob, "Base")[:, :3] == (51, 102, 153)).all()

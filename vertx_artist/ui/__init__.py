@@ -2,29 +2,34 @@
 box. In the left tool region (default) they are drawn above the tools; in the sidebar ("VertX Artist" tab) each is
 its own panel. Removed on purpose since v3.5.3: Checkpoint, Refresh, palettes (come back in M5), the pie menu.
 The "Color Layers" and "Effects" panels live in Properties > Object Data (ui/layers.py, ui/effects.py).
-New since v3.5.3: the "Active Layers" list (only when the edited meshes use several layer names, or the one they use
-is switched off) and the scrolling list box for long swatch lists."""
+New since v3.5.3: the "Active Layers" list (only when the meshes in scope use several layer names, or the one they use
+is switched off), the scrolling list box for long swatch lists, and Object Mode: the same boxes act on the selected
+meshes as wholes (no Active Color row, no Select By Color; the tooltips say so)."""
 import math
 
 import bpy
 
 from .. import prefs
 from ..colors import live, setup
-from ..core import attrs, table
+from ..colors.ops import VERTX_OT_set_color
+from ..core import table
 from . import effects, layers
 
 LIST_MIN_ROWS = 3  # the list box's handle shrinks it down to this many rows
 
 
-def editing_mesh(context):
-    """Edit Mode on a mesh: the only state the colour tools work in (Vertex Paint and Object Mode come later)."""
+def tool_mode(context):
+    """Edit Mode on a mesh, or Object Mode: the states the colour tools work in."""
+    return context.mode in ('EDIT_MESH', 'OBJECT')
+
+
+def fix_object(context):
+    """The active mesh, when the tools work on it (Object Mode: selected, visible, not linked) but cannot use its active
+    layer: the header offers the fix."""
     ob = context.active_object
-    return context.mode == 'EDIT_MESH' and ob is not None and ob.type == 'MESH'
-
-
-def usable_layer(context):
-    """Edit Mode with a mesh whose active colour layer the tools can use."""
-    return editing_mesh(context) and table.usable_in(context)
+    if (tool_mode(context) and ob is not None and ob.type == 'MESH' and ob.data.session_uid in table.objects()
+            and table.layer_of(ob) is None):
+        return ob
 
 
 def draw_header(layout, context):
@@ -39,11 +44,11 @@ def draw_header(layout, context):
     row = box.row()
     row.prop(settings, "color", text="Set Color")
     col = row.column(align=True)
-    col.enabled = usable_layer(context)
+    col.enabled = VERTX_OT_set_color.poll(context)
     col.operator("vertx_artist.set_color", text="", icon='CHECKMARK').use_static = True
 
-    ob = context.active_object
-    if editing_mesh(context) and table.layer_of(ob) is None and not attrs.is_path(ob.data):  # (no tool edits a path)
+    ob = fix_object(context)
+    if ob is not None:
         setup.draw_fix(box, ob)
 
 
@@ -55,7 +60,8 @@ def draw_skipped(layout, context):
         return
     row = layout.row()
     row.label(text=f"{len(t.skipped)} skipped, no usable layer", icon='ERROR')
-    cases = {setup.case(ob) for ob in table.edit_objects().values()} - {None, setup.case(context.active_object)}
+    shown = fix_object(context)  # (the header shows this one's case)
+    cases = {setup.case(ob) for ob in table.objects().values()} - {None, shown and setup.case(shown)}
     fix = row.row(align=True)
     fix.alignment = 'RIGHT'
     if 'ADD' in cases:
@@ -96,12 +102,14 @@ def hsv_button(layout, icon, **change):
         setattr(op, field, change.get(field, 0))
 
 
-def swatch(layout, sw):
-    """One swatch: its select-by-colour button and its colour field (the picker recolours live)."""
+def swatch(layout, sw, select=True):
+    """One swatch: its select-by-colour button (Edit Mode: `select`) and its colour field (the picker recolours
+    live)."""
     row = layout.row(align=True)
-    op = row.operator("vertx_artist.select_by_color", text="", icon='RESTRICT_SELECT_OFF')
-    op.key = live.key_of(sw)
-    op.tolerance = prefs.get().selection_tolerance  # as v3.5.3's panel did
+    if select:
+        op = row.operator("vertx_artist.select_by_color", text="", icon='RESTRICT_SELECT_OFF')
+        op.key = live.key_of(sw)
+        op.tolerance = prefs.get().selection_tolerance  # as v3.5.3's panel did
     row.prop(sw, "color", text="", emboss=True)
 
 
@@ -116,7 +124,7 @@ def show_layers():
 
 
 def draw_layers(layout, title=True):
-    """One row per layer name of the edited meshes (each mesh's own active layer): a toggle, the name and the number
+    """One row per layer name of the meshes in scope (each mesh's own active layer): a toggle, the name and the number
     of meshes using it. A switched-off layer's colours are left out of Adjust Object Colors."""
     t = table.peek()
     if title:
@@ -150,7 +158,7 @@ class VERTX_UL_swatches(bpy.types.UIList):
         grid = swatch_grid(layout)
         row = self._rows.get(index, ())
         for i in row:
-            swatch(grid, swatches[i])
+            swatch(grid, swatches[i], context.mode == 'EDIT_MESH')
         for _ in range(prefs.get().object_color_columns - len(row)):  # keep the last row's cells the grid's width
             grid.label(text="")
 
@@ -168,8 +176,8 @@ def list_rows(swatches):
 
 
 def draw_object_colors(layout, context, sidebar=False):
-    """The colours of every mesh being edited, each on its own active layer, layers switched off left out: the
-    selection's colour ("Active Color") and one swatch per colour; a long list scrolls in a box of its own.
+    """The colours of every mesh in scope, each on its own active layer, layers switched off left out: in Edit Mode
+    the selection's colour ("Active Color"), and one swatch per colour; a long list scrolls in a box of its own.
     In the tool region: the layer list above it (when needed) and the titled box; the sidebar has a panel for the
     layer list, and the panel's title replaces the box."""
     wm = context.window_manager
@@ -181,11 +189,13 @@ def draw_object_colors(layout, context, sidebar=False):
         box = layout.box()
         box.label(text="Adjust Object Colors", icon='GROUP_VCOL')
     draw_skipped(box, context)
-    split = box.split()
-    split.label(text="Active Color:")
-    active = live.active_swatch(wm.vertx_swatches)
-    if active is not None:
-        swatch(split.row(align=True), active)
+    edit = context.mode == 'EDIT_MESH'
+    if edit:
+        split = box.split()
+        split.label(text="Active Color:")
+        active = live.active_swatch(wm.vertx_swatches)
+        if active is not None:
+            swatch(split.row(align=True), active)
     box.label(text="Object Colors:", icon='RESTRICT_COLOR_OFF')
     rows = list_rows(wm.vertx_swatches)
     if rows is not None:  # `rows` is the smallest height the handle allows, `maxrows` the default height
@@ -194,17 +204,17 @@ def draw_object_colors(layout, context, sidebar=False):
         return
     grid = swatch_grid(box)
     for i in live.shown(wm.vertx_swatches):
-        swatch(grid, wm.vertx_swatches[i])
+        swatch(grid, wm.vertx_swatches[i], edit)
 
 
 def draw_tools(self, context):
-    """Prepended to the tool region's panel (VIEW3D_PT_tools_active), as v3.5.3 did; Edit Mode only, so the toolbar
-    stays clean elsewhere."""
-    if not editing_mesh(context):
+    """Prepended to the tool region's panel (VIEW3D_PT_tools_active), as v3.5.3 did; in Edit Mode on a mesh and in
+    Object Mode, so the toolbar stays clean elsewhere."""
+    if not tool_mode(context):
         return
     layout = self.layout
     draw_header(layout, context)
-    if usable_layer(context):
+    if table.usable_in(context):
         layout.separator(factor=0.5)
         draw_hsv(layout.box(), context)
         layout.separator(factor=0.5)
@@ -219,8 +229,7 @@ class SidebarPanel:
 
 
 class VERTX_PT_header(SidebarPanel, bpy.types.Panel):
-    """Sidebar: the header box (shown outside Edit Mode too, its Set Color then disabled, as in v3.5.3). The box
-    carries the title, so the panel shows no header of its own."""
+    """Sidebar: the header box. The box carries the title, so the panel shows no header of its own."""
     bl_label = "VertX Artist"
     bl_idname = "VERTX_PT_header"
     bl_order = 0
@@ -228,7 +237,7 @@ class VERTX_PT_header(SidebarPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return context.mode in ('EDIT_MESH', 'OBJECT', 'PAINT_VERTEX')
+        return tool_mode(context)
 
     def draw(self, context):
         draw_header(self.layout, context)
@@ -241,7 +250,7 @@ class VERTX_PT_hsv(SidebarPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return usable_layer(context)
+        return table.usable_in(context)
 
     def draw_header_preset(self, context):
         hsv_button(self.layout, 'OPTIONS')
@@ -251,7 +260,7 @@ class VERTX_PT_hsv(SidebarPanel, bpy.types.Panel):
 
 
 class VERTX_PT_layers(SidebarPanel, bpy.types.Panel):
-    """Sidebar: the layer list, when the edited meshes use several layer names or the one they use is switched
+    """Sidebar: the layer list, when the meshes in scope use several layer names or the one they use is switched
     off."""
     bl_label = "Active Layers"
     bl_idname = "VERTX_PT_layers"
@@ -259,7 +268,7 @@ class VERTX_PT_layers(SidebarPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return usable_layer(context) and show_layers()
+        return table.usable_in(context) and show_layers()
 
     def draw(self, context):
         draw_layers(self.layout, title=False)
@@ -272,7 +281,7 @@ class VERTX_PT_object_colors(SidebarPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return usable_layer(context)
+        return table.usable_in(context)
 
     def draw(self, context):
         draw_object_colors(self.layout, context, sidebar=True)

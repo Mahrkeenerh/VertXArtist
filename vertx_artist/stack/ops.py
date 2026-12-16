@@ -334,6 +334,8 @@ def copy_effect(x, ng, where, layers):
         e.gradient = objects.copy(x.gradient, where)
     e.source, e.color, e.typed = x.source, x.color, x.typed
     e.blend, e.strength, e.visible = x.blend, x.strength, x.visible
+    if e.target != x.target:  # (each change rebuilds)
+        e.target = x.target
     if x.mask in layers and not x.mask_made:
         masks.set_mask(e, x.mask)
 

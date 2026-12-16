@@ -51,6 +51,14 @@ def to_u8(x):
     return (f * np.float32(255) + np.float32(0.5)).astype(np.uint8)
 
 
+def to_float(rgba):
+    """uint8 colours -> float32 values for `color_srgb`, without float64 temporaries (Blender stores them back as the
+    same bytes)."""
+    out = np.asarray(rgba, np.uint8).astype(np.float32)
+    out *= np.float32(1 / 255)
+    return out
+
+
 def colors_u8(me, layer):
     """(n_corners, 4) uint8 RGBA of the named attribute on a snapshot mesh."""
     attr = me.color_attributes[layer]
@@ -123,7 +131,7 @@ def write_all(ob, name, rgba):
         return
     if rgba.ndim == 1:
         rgba = np.tile(rgba, (len(me.loops), 1))
-    me.color_attributes[name].data.foreach_set("color_srgb", (rgba / 255).astype(np.float32).ravel())
+    me.color_attributes[name].data.foreach_set("color_srgb", to_float(rgba).ravel())
     me.update()
 
 

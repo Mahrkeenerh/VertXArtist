@@ -35,7 +35,7 @@ from ..gradients import objects
 from ..gradients.sync import is_gradient
 from . import build, masks, members
 
-SETTINGS = ("blend", "strength", "visible")
+SETTINGS = ("blend", "strength", "visible", "target")
 GRADIENT_GROUPS = (objects.CORE, objects.DISPLAY)
 
 

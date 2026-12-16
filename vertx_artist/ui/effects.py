@@ -16,13 +16,18 @@ from ..stack.model import ICONS, KINDS
 from ..stack.ops import MASK_MODES
 
 
+TARGET_UNITS = 4  # width of a row's Target field ("Alpha" fits)
+
+
 class VERTX_UL_effects(bpy.types.UIList):
     """One row per effect, top = applied first: eye, name (double-click renames; a gradient's is its object's name, see
-    stack/model.py), blend mode, strength."""
+    stack/model.py), target, blend mode, strength."""
+
+    base_tag = None  # the base layer's tag, read once per panel draw (finding it walks the stack's meshes)
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         e = item
-        split = layout.split(factor=0.5)  # the name keeps half the row in a narrow editor
+        split = layout.split(factor=0.4)  # the name keeps its share of the row in a narrow editor
         row = split.row(align=True)
         row.operator("vertx_artist.effect_eye", text="", emboss=False,
                      icon='HIDE_OFF' if e.visible else 'HIDE_ON').index = index
@@ -32,6 +37,10 @@ class VERTX_UL_effects(bpy.types.UIList):
             row.prop(e, "name", text="", emboss=False, icon=ICONS[e.kind])
         right = split.row(align=True)
         right.active = e.visible
+        sub = right.row(align=True)
+        sub.ui_units_x = TARGET_UNITS
+        sub.alert = unused_target(e.id_data, e, self.base_tag) is not None  # (the settings box says why)
+        sub.prop(e, "target", text="")
         right.prop(e, "blend", text="")
         right.prop(e, "strength", text="", slider=True)
 
@@ -122,8 +131,21 @@ def draw_mask(layout, context, ng, e):
             col.operator("vertx_artist.mask_to_alpha")
 
 
+def unused_target(ng, e, tag=None):
+    """The base layer's tag (`tag`, when the caller has read it) when it holds none of the channels the effect's
+    target writes, else None."""
+    tag = tag or masks.tag(ng, ng.vertx_stack.base)
+    return tag if not set(tag) & set('A' if e.target == 'ALPHA' else e.target) else None
+
+
 def draw_settings(layout, context, ng, e):
     box = layout.box()
+    tag = unused_target(ng, e)
+    if tag is not None:
+        row = box.row()
+        row.alert = True
+        name = "Alpha" if e.target == 'ALPHA' else e.target
+        row.label(text=f'Base is "{tag}": {name} not used', icon='ERROR')
     if e.kind == 'LAYER':
         box.prop(e, "source", text="Layer")
     elif e.kind == 'SOLID':
@@ -200,6 +222,7 @@ class VERTX_PT_effects(bpy.types.Panel):
         if not is_gradient(ob):
             draw_base_warning(layout, ob, st.base)
         row = layout.row()
+        VERTX_UL_effects.base_tag = masks.tag(ng, st.base)
         row.template_list("VERTX_UL_effects", "", st, "effects", st, "active_index", rows=6)  # as tall as the buttons
         side = row.column()
         col = side.column(align=True)

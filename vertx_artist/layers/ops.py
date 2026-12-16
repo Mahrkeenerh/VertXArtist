@@ -182,10 +182,12 @@ class VERTX_OT_layer_render(bpy.types.Operator):
         return done()
 
 
-def _mask_users(name):
-    """Rebuild every stack with an effect masked by the layer `name` (its tag says which channel the mask is)."""
+def _channel_users(name):
+    """Rebuild every stack with an effect that reads one channel of the layer `name` by its tag: masked by it, or a
+    Color Layer effect with target Alpha taking it as its source."""
     for ng in members.stacks():
-        if any(e.mask == name for e in ng.vertx_stack.effects):
+        if any(e.mask == name or e.kind == 'LAYER' and e.target == 'ALPHA' and e.source == name
+               for e in ng.vertx_stack.effects):
             build.rebuild(ng)
 
 
@@ -193,7 +195,8 @@ class VERTX_OT_layer_tag(bpy.types.Operator):
     bl_idname = "vertx_artist.layer_tag"
     bl_label = "Channel Tag"
     bl_description = ("Which channels of the layer hold its data: what Set Color, HSV Adjust and the swatches edit, "
-                      "and which channel an effect mask reads (on every mesh of the collection's Effects)")
+                      "and which channel an effect mask or an Alpha target reads (on every mesh of the collection's "
+                      "Effects)")
     bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
 
     layer: bpy.props.StringProperty(options={'HIDDEN'})
@@ -208,7 +211,7 @@ class VERTX_OT_layer_tag(bpy.types.Operator):
         for me in model.meshes(mesh_ob(context), self.layer):
             channels.put(me, self.layer, tag=self.tag)
             views.update(me)
-        _mask_users(self.layer)
+        _channel_users(self.layer)
         return done()
 
 

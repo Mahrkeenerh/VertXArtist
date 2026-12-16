@@ -146,4 +146,33 @@ class VERTX_OT_stop_reverse(_StopOp, bpy.types.Operator):
         return {'FINISHED'}
 
 
+def edited(context):
+    """The gradients whose paths are being edited (Set Color colours their selected stops)."""
+    if context.mode != 'EDIT_MESH':
+        return []
+    return list({ob.data: ob for ob in context.view_layer.objects if ob.mode == 'EDIT' and sync.is_gradient(ob)}
+                .values())
+
+
+def color_selected(ob, color):
+    """Give the pinned stops at the selected points of the gradient's path `color`, through the stop list (nodes and
+    points follow). Returns how many; 0 on a path that is not one open line (its error line says why)."""
+    p = read_path(ob.data)
+    order, err = order_path(p)
+    if err:
+        return 0
+    hit = [k for k, (i, _, _) in enumerate(pinned(p, order)) if p["sel"][i]]
+    if not hit:
+        return 0
+    g = ob.vertx_gradient
+    stops = model.stops_of(g)
+    at = [j for j, s in enumerate(stops) if s[0] == PINNED]
+    for k in hit:
+        stops[at[k]] = (PINNED, tuple(color), stops[at[k]][2])
+    model.set_stops(g, stops)
+    write_pins(ob.data, stops)
+    sync.sync(ob)
+    return len(hit)
+
+
 classes = (VERTX_OT_stop_add, VERTX_OT_stop_remove, VERTX_OT_stop_pin, VERTX_OT_stop_reverse)

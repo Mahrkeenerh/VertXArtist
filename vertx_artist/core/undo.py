@@ -1,13 +1,15 @@
-"""Undo in Edit Mode. Automatic undo push after live property edits stop: Blender 5.2 records no undo step for a
-property edited in Edit Mode, so a swatch drag or a setting of an effect would otherwise be undone together with the
-step before it. And `store_file()` for steps that change more than the edited meshes (an effect, a stack, a gradient):
-operators call it, and so does a push for such an edit (`edited()`).
+"""Undo of live edits. Automatic undo push after live property edits stop: Blender 5.2 records no undo step for a
+property edited in Edit Mode, nor in any mode for a WindowManager property (a swatch; measured in Object Mode too), so a
+swatch drag or a setting of an effect would otherwise be undone together with the step before it. And `store_file()`
+for steps that change more than the edited meshes (an effect, a stack, a gradient): operators call it, and so does a
+push for such an edit (`edited()`).
 
 The add-on's handlers use the same push for a change they make outside any operator (a new mesh joining its stack, a
 duplicated gradient joining its original's): see stack/copies.py. So does a layer name picked in a search field, for
 which Blender records no step in any mode."""
 
-# Blender 5.3+ records these edits natively; delete this when the minimum version is raised.
+# Blender 5.3+ records Edit Mode property edits natively; delete this when the minimum version is raised (check a
+# swatch drag in Object Mode first: a WindowManager property).
 import bpy
 
 from . import watch

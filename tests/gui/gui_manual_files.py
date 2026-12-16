@@ -1,8 +1,8 @@
 """Every manual test file (tests/manual/m*/*.blend) opens with its own UI: attribute colours shown, the tool region wide;
 the M1 files in Edit Mode with the colour panel drawing without errors, the M2 files (m2_*) in their README's mode with
 the Properties editor on the Object Data tab and the Effects panel drawing without errors. Also: mixed-corner counts in
-the README = what the operator selects. The M3 files (m3_*) as the M2 files, with the Color Layers panel drawing too. One
-screenshot per file."""
+the README = what the operator selects. The M3 and M4 files (m3_*, m4_*) as the M2 files, with the Color Layers panel
+drawing too. One screenshot per file."""
 import importlib.util
 import os
 import sys
@@ -39,9 +39,10 @@ def scenario():
         bpy.ops.wm.open_mainfile(filepath=os.path.join(MANUAL, make.folder(name), name + ".blend"))  # with its UI
         yield from drawn("viewport", f"{name} drawn")
         yield from wait_settled()
-        m2 = name.startswith(("m2_", "m3_"))
+        m2 = name.startswith(("m2_", "m3_", "m4_"))
         edit = not m2 or name in ("m2_f_selection_masks", "m2_h_tools_with_effects", "m2_i_heavy_effects",
-                                  "m3_b_channel_tags", "m3_f_mask_channels", "m3_h_two_channels")
+                                  "m3_b_channel_tags", "m3_f_mask_channels", "m3_h_two_channels",
+                                  "m4_f_gradient_set_color")
         draws[0] = effect_draws[0] = layer_draws[0] = 0
         if edit:
             yield from drawn()  # (redraws every area)
@@ -60,7 +61,7 @@ def scenario():
             props.tag_redraw()
             yield from wait_until(lambda: effect_draws[0] > 0, f"{name}: the Effects panel drawn")
             assert not effect_errors, (name, effect_errors[:1])
-            if name.startswith("m3_"):
+            if name.startswith(("m3_", "m4_")) and name != "m4_f_gradient_set_color":  # (no Color Layers on a path)
                 yield from wait_until(lambda: layer_draws[0] > 0, f"{name}: the Color Layers panel drawn")
                 assert not layer_errors, (name, layer_errors[:1])
         print(name, "ok:", shot("manual_" + name), flush=True)

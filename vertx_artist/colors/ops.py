@@ -1,8 +1,10 @@
-"""Set Color, Select By Color and HSV Adjust (Edit Mode, all meshes in scope, each on its own active layer, writing the
-channels its tag and view toggle say: core/channels.py).
+"""Set Color, Select By Color and HSV Adjust (all meshes in scope, each on its own active layer, writing the channels
+its tag and view toggle say: core/channels.py).
 
-Set Color and HSV Adjust act on whatever is selected, whatever layers are switched off in the panel; Select By Color
-belongs to the swatch list and only sees the listed layers (table.Table.listed)."""
+Set Color and HSV Adjust act on whatever is selected, whatever layers are switched off in the panel: in Edit Mode the
+selected corners (Set Color: also the selected pinned stops of gradient paths being edited), in Object Mode every
+corner of the selected meshes (written through attribute data). Select By Color
+(Edit Mode only) belongs to the swatch list and only sees the listed layers (table.Table.listed)."""
 import colorsys
 
 import bmesh
@@ -10,13 +12,14 @@ import bpy
 import numpy as np
 
 from ..core import attrs, channels, table, undo
+from ..gradients import ops as stops
 from . import live
 
 
 def selected_skipped():
     """Names of the objects with a selection but no usable layer: what a selection tool had to leave alone."""
-    return [ob.name for ob in table.edit_objects().values()
-            if table.layer_of(ob) is None and ob.data.total_vert_sel]
+    return [ob.name for ob in table.objects().values()
+            if table.layer_of(ob) is None and (ob.data.total_vert_sel or not ob.data.is_editmode)]
 
 
 def warn_skipped(op):
@@ -43,6 +46,14 @@ def lookup(sorted_keys, packed):
     return np.where(sorted_keys[i] == packed, i, -1)
 
 
+class Whole:
+    """Tooltip: in Object Mode the operator acts on every corner of the selected objects (`object_description`)."""
+
+    @classmethod
+    def description(cls, context, props):
+        return cls.object_description if context.mode == 'OBJECT' else cls.bl_description
+
+
 def selected_loops(bm):
     """The corners Set Color acts on, straight from the edit mesh (as table.Scan.select): every corner of a selected
     vertex on a visible face in vertex / edge mode, the corners of selected faces in face-only mode. Walking the bmesh
@@ -52,11 +63,13 @@ def selected_loops(bm):
     return [loop for v in bm.verts if v.select for loop in v.link_loops if not loop.face.hide]
 
 
-class VERTX_OT_set_color(bpy.types.Operator):
+class VERTX_OT_set_color(Whole, bpy.types.Operator):
     bl_idname = "vertx_artist.set_color"
     bl_label = "Set Color"
     bl_description = ("Apply the color to the selection (the channels the layer's tag says; RGB on an RGBA layer; "
                       "a layer shown as grey takes the color's value into that channel)")
+    object_description = ("Apply the color to the whole of every selected object (the channels the layer's tag says; "
+                          "RGB on an RGBA layer; a layer shown as grey takes the color's value into that channel)")
     bl_options = {'REGISTER', 'UNDO'}
 
     color: bpy.props.FloatVectorProperty(name="Color", size=3, subtype='COLOR_GAMMA', min=0.0, max=1.0,
@@ -67,29 +80,47 @@ class VERTX_OT_set_color(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return table.usable_in(context)
+        return table.usable_in(context) or bool(stops.edited(context))
+
+    @classmethod
+    def description(cls, context, props):
+        if stops.edited(context) and not table.usable_in(context):
+            return "Apply the color to the pinned stops at the selected points of the gradient's path"
+        return super().description(context, props)
 
     def execute(self, context):
         undo.flush()
         if self.use_static:  # copy the panel's colour in, so the redo panel shows what was used
             self.color = context.window_manager.vertx_settings.color
             self.use_static = False
+        gradients = stops.edited(context)  # gradient paths in Edit Mode: their selected pinned stops
+        pinned = sum(stops.color_selected(ob, self.color) for ob in gradients)
+        if pinned:
+            undo.store_file()  # (the stops live on the object: Edit Mode's undo steps store only meshes otherwise)
         objs, _ = table.scope()  # no scan: Set Color needs no table
         if not objs:
-            self.report({'WARNING'}, "No usable color layer")
-            return {'CANCELLED'}
+            if not pinned:
+                self.report({'WARNING'}, "No pinned stop selected" if gradients else "No usable color layer")
+            return {'FINISHED'} if pinned else {'CANCELLED'}
         warn_skipped(self)
         rgb = attrs.to_u8(self.color)
         total = 0
         for ob, layer in objs:
+            value, mask = channels.written(rgb, channels.mode(ob.data, layer))
+            if not ob.data.is_editmode:  # Object Mode: every corner
+                rgba = attrs.read_all(ob, layer)
+                m = np.array(mask)
+                rgba[:, m] = value[m]
+                attrs.write_all(ob, layer, rgba)
+                total += len(rgba)
+                continue
             bm = bmesh.from_edit_mesh(ob.data)
             loops = selected_loops(bm)
             if loops:
-                value, mask = channels.written(rgb, channels.mode(ob.data, layer))
                 attrs.write_loops(loops, attrs.loop_layer(bm, layer), value, mask)
                 bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
                 total += len(loops)
-        if total == 0:
+        if total == 0 and not pinned:
             self.report({'WARNING'}, "Nothing selected")
             return {'CANCELLED'}
         table.mark_dirty(invalidate=True)
@@ -126,7 +157,7 @@ class VERTX_OT_select_by_color(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return table.usable_in(context)
+        return context.mode == 'EDIT_MESH' and table.usable_in(context)
 
     def invoke(self, context, event):
         self.additive = event.shift
@@ -194,10 +225,11 @@ def adjust(key, h, s, v):
     return attrs.to_u8(rgb).tolist()
 
 
-class VERTX_OT_adjust_hsv(bpy.types.Operator):
+class VERTX_OT_adjust_hsv(Whole, bpy.types.Operator):
     bl_idname = "vertx_artist.adjust_hsv"
     bl_label = "Adjust HSV"
     bl_description = "Shift hue, saturation and value of the selection"
+    object_description = "Shift hue, saturation and value of the whole of every selected object"
     bl_options = {'REGISTER', 'UNDO'}
 
     hue_change: bpy.props.IntProperty(name="Hue", description="Degrees")
@@ -214,9 +246,19 @@ class VERTX_OT_adjust_hsv(bpy.types.Operator):
         if t is None:
             return {'CANCELLED'}
         h, s, v = self.hue_change / 360, self.saturation_change / 100, self.value_change / 100
-        objs = table.edit_objects()
+        objs = table.objects()
         done = False
         for scan in t.scans.values():  # every scan, listed or not
+            if scan.sel is None:  # Object Mode: every corner, one value per colour
+                keys, which = np.unique(scan.packed, return_inverse=True)
+                new = np.array([channels.written(adjust(k, h, s, v), scan.mode)[0] for k in keys.tolist()],
+                               np.uint8).reshape(-1, 4)
+                m = np.array(channels.written((0, 0, 0), scan.mode)[1])
+                rgba = scan.rgba.copy()
+                rgba[:, m] = new[which.ravel()][:, m]
+                attrs.write_all(objs[scan.key], scan.layer, rgba)
+                done = True
+                continue
             corners = np.flatnonzero(scan.sel)
             if not corners.size:
                 continue

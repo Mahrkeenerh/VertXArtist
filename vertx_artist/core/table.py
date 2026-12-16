@@ -7,12 +7,14 @@ selection (by `get()` at once, else on the same quiet timer, for the panel's Act
 a full rescan. Colours are exact uint8 RGB packed as
 `r | g << 8 | b << 16`. Meshes are identified by `session_uid`, never by name.
 
-Scope today: every mesh in Edit Mode, each on its own active colour attribute (what solid attribute shading shows and
-native tools edit), whatever its name; meshes whose active attribute is missing or not a byte corner colour are
-skipped. `scope()` is the one place that decides this; Vertex Paint and Object Mode would extend it. A layer's mode
-(its channel tag and view toggle, core/channels.py) decides the colour each corner is listed and matched by.
-Layer names the user switched off (stored per file on the Scene, see `hidden_layers()`) stay scanned, for the tools
-that act on the selection, but are left out of the entries: the swatches, Select By Color and the Active row.
+Scope (`objects()`): in Edit Mode every mesh being edited, in Object Mode every selected, visible mesh (linked library
+meshes left out: they cannot be written; local view is not asked), each on its own active colour attribute (what solid
+attribute shading shows and native tools edit), whatever its name; meshes whose active attribute is missing or not a
+byte corner colour are skipped (`scope()`). In Object Mode the tools act on whole meshes: a scan has no selection,
+hidden faces or corner vertices. A layer's mode (its channel tag and view toggle, core/channels.py) decides the colour
+each corner is listed and matched by. Layer names the user switched off (stored per file on the Scene, see
+`hidden_layers()`) stay scanned, for the tools that act on the selection, but are left out of the entries: the swatches,
+Select By Color and the Active row.
 """
 import colorsys
 import time
@@ -64,9 +66,11 @@ class Scan:
         self.rgba = rgba                                       # (n, 4) uint8 as stored
         self.packed = channels.shown(rgba, mode).view("<u4").ravel()  # (n,) key of the colour shown per corner
         self.cverts = cverts                                   # (n,) vertex of each corner; None until a vertex mode needs it
-        # (n,) corner of a visible face (hiding and revealing are geometry updates: they cost a rescan)
-        self.vis = ~np.repeat(face_hide, self.sizes())
+        # (n,) corner of a visible face (hiding and revealing are geometry updates: they cost a rescan); None in Object
+        # Mode
+        self.vis = None if face_hide is None else ~np.repeat(face_hide, self.sizes())
         self.sel = None                                        # set by select(): (n,) bool, corners tools act on
+                                                               # (None in Object Mode: every corner)
 
     def select(self, vert_sel, face_sel):
         """Per-corner selection from vertex / face flags. Vertex and edge select modes act on every corner of a
@@ -140,6 +144,30 @@ def edit_objects():
             if ob.mode == 'EDIT' and ob.type == 'MESH' and not attrs.is_path(ob.data)}
 
 
+def objects():
+    """{mesh session_uid: object} the colour tools work on (one object per mesh), gradient paths left out: in Edit Mode
+    the meshes being edited, in Object Mode the selected, visible meshes that are not linked from a library; none in
+    other modes."""
+    vl = bpy.context.view_layer
+    act = vl.objects.active
+    if act is not None and act.mode != 'OBJECT':
+        return edit_objects()
+    with no_view():
+        return {ob.data.session_uid: ob for ob in vl.objects if selected(ob)}
+
+
+def no_view():
+    """Ask `visible_get` without a 3D View: with one it also counts that view's local view, and a timer has none, so
+    the scope would differ between a panel and a rescan."""
+    return bpy.context.temp_override(area=None, region=None, space_data=None)
+
+
+def selected(ob):
+    """Object Mode (inside `no_view`): a mesh the tools work on."""
+    return (ob.type == 'MESH' and ob.select_get() and ob.visible_get() and ob.data.library is None
+            and not attrs.is_path(ob.data))
+
+
 def layer_of(ob):
     """Name of the layer the tools work on for this object (its active colour attribute, if usable), or None (also
     for a gradient's path)."""
@@ -152,7 +180,7 @@ def layer_of(ob):
 def scope():
     """([(object, its layer name)] to scan, names of the objects skipped for having no usable active layer)."""
     objs, skipped = [], []
-    for ob in edit_objects().values():
+    for ob in objects().values():
         layer = layer_of(ob)
         if layer is None:
             skipped.append(ob.name)
@@ -162,12 +190,17 @@ def scope():
 
 
 def usable_in(context):
-    """Edit Mode with at least one mesh whose active layer the tools can use (operator polls, panel). Fast path: the
-    active object, as polls run for every button drawn."""
-    if context.mode != 'EDIT_MESH':
-        return False
-    return layer_of(context.active_object) is not None or any(
-        layer_of(ob) is not None for ob in edit_objects().values())
+    """Edit or Object Mode with at least one mesh in scope whose active layer the tools can use (operator polls,
+    panel). Fast path: the active object, as polls run for every button drawn."""
+    act = context.active_object
+    if layer_of(act) is not None:
+        if context.mode == 'EDIT_MESH':
+            return True
+        if context.mode == 'OBJECT':
+            with no_view():
+                if selected(act):
+                    return True
+    return context.mode in ('EDIT_MESH', 'OBJECT') and any(layer_of(ob) is not None for ob in objects().values())
 
 
 def hidden_layers():
@@ -202,10 +235,12 @@ def shape_of(bm):
 
 def _scan(ob, layer):
     with attrs.snapshot(ob) as me:
+        args = (ob.data.session_uid, layer, channels.mode(ob.data, layer), shape_now(me))
         rgba = attrs.colors_u8(me, layer)
-        scan = Scan(ob.data.session_uid, layer, channels.mode(ob.data, layer),
-                    (len(me.vertices), len(me.edges), len(me.polygons)),
-                    attrs.starts_of(me), rgba, None if faces_mode() else _cverts(me), _flags(me.polygons, "hide"))
+        if not ob.data.is_editmode:  # Object Mode: whole meshes, nothing else to read
+            return Scan(*args, None, rgba, None, None)
+        scan = Scan(*args, attrs.starts_of(me), rgba, None if faces_mode() else _cverts(me),
+                    _flags(me.polygons, "hide"))
         scan.select(_flags(me.vertices), _flags(me.polygons))
     return scan
 
@@ -225,6 +260,8 @@ def _count_selected(t):
     keys = np.array(sorted(t._by_key), np.uint32)
     total = np.zeros(len(keys), np.int64)
     for s in t.listed.values():
+        if s.sel is None:  # (Object Mode)
+            continue
         total += np.bincount(np.searchsorted(keys, s.packed[s.sel]), minlength=len(keys))
     for k, n in zip(keys.tolist(), total.tolist()):
         t.entry(k).selected = n
@@ -236,12 +273,16 @@ def build():
     return Table({ob.data.session_uid: _scan(ob, layer) for ob, layer in objs}, skipped, hidden_layers())
 
 
+def shape_now(me):
+    """(vertices, edges, faces) of a mesh (an edit mesh's from its bmesh)."""
+    return shape_of(bmesh.from_edit_mesh(me)) if me.is_editmode else (len(me.vertices), len(me.edges), len(me.polygons))
+
+
 def matches(t):
-    """The edit meshes still have the shape `t` scanned. A table is only ever used against the live meshes after this
-    check: a missed update must cost a rescan, never an exception or a write to the wrong corners."""
-    objs = edit_objects()
-    return all(s.key in objs and shape_of(bmesh.from_edit_mesh(objs[s.key].data)) == s.shape
-               for s in t.scans.values())
+    """The meshes in scope still have the shape `t` scanned. A table is only ever used against the live meshes after
+    this check: a missed update must cost a rescan, never an exception or a write to the wrong corners."""
+    objs = objects()
+    return all(s.key in objs and shape_now(objs[s.key].data) == s.shape for s in t.scans.values())
 
 
 def reselect(t):
@@ -250,6 +291,8 @@ def reselect(t):
     objs = edit_objects()
     faces = faces_mode()  # read only the flags this mode uses
     for s in t.scans.values():
+        if s.sel is None:  # Object Mode: no selection
+            continue
         if not faces and s.cverts is None:  # first vertex-mode use since the scan (made in face mode)
             with attrs.snapshot(objs[s.key]) as me:
                 s.cverts = _cverts(me)
@@ -371,12 +414,12 @@ def last_own_write():
 
 def _signature():
     """(what is in scope, select mode): neither has a depsgraph flag of its own. Scope: the active object and its
-    mode, every edited mesh with its layer and the layer's mode (tag and view), the switched-off layer names."""
+    mode, every mesh in scope with its layer and the layer's mode (tag and view), the switched-off layer names."""
     ctx = bpy.context
     act = ctx.view_layer.objects.active
     return ((act.session_uid if act else 0, act.mode if act else '',
              tuple(sorted((k, layer_of(ob) or '', channels.mode(ob.data, layer_of(ob) or ''))
-                          for k, ob in edit_objects().items())), hidden_layers()),
+                          for k, ob in objects().items())), hidden_layers()),
             tuple(ctx.tool_settings.mesh_select_mode))
 
 

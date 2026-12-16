@@ -2,8 +2,8 @@
 folded in). The header (and in Object Mode the Effects panel) shows the button for the active object's case, the skip
 line of Adjust Object Colors the buttons for the other objects' cases; each fixes every mesh it targets that is in its
 case (no active colour layer: Add; an active one of another type: Convert): in Edit Mode the meshes being edited,
-without leaving it; in Object Mode the selected meshes and the active one. Meshes whose active layer is usable are
-never touched."""
+without leaving it; in Object Mode the selected, visible meshes and the active one (none linked from a library).
+Meshes whose active layer is usable are never touched."""
 import bmesh
 import bpy
 import numpy as np
@@ -42,14 +42,14 @@ def case(ob):
 
 
 def targets(context):
-    """The meshes the buttons fix: the meshes being edited in Edit Mode; in Object Mode the selected meshes and the
-    active one (gradient paths left out)."""
-    if context.mode == 'EDIT_MESH':
-        return list(table.edit_objects().values())
-    if context.mode != 'OBJECT':
-        return []
-    obs = {*context.selected_objects, context.active_object} - {None}
-    return [ob for ob in obs if ob.type == 'MESH' and not attrs.is_path(ob.data)]
+    """The meshes the buttons fix: the ones the colour tools work on, and in Object Mode the active mesh too (the
+    Properties panels show its button also when it is not selected)."""
+    obs = dict(table.objects())
+    ob = context.active_object
+    if (context.mode == 'OBJECT' and ob is not None and ob.type == 'MESH' and ob.data.library is None
+            and not attrs.is_path(ob.data)):
+        obs.setdefault(ob.data.session_uid, ob)
+    return list(obs.values())
 
 
 def poll_case(context, which):

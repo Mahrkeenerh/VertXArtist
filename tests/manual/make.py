@@ -1133,6 +1133,258 @@ Edit Mode, face select, nothing selected. Unlock tag editing (pencil).
 5. Each tag change is one Ctrl+Z."""
 
 
+# --- milestone 4: tools and modes ------------------------------------------------------------------------------
+
+M4_INTRO = ("Effect Target is the drop-down in an effect's row of the Effects list, left of its blend mode: "
+            "RGB (default), R, G, B, RG, RB, GB or Alpha; the effect is blended as before and only the target's "
+            "channels of the result are kept. An Alpha result is seen through the base layer's view toggle (the picture "
+            "icon in its Color Layers row). In Object Mode the VertX panel (left tool region) acts on the selected "
+            "meshes as wholes: swatches, Set Color and HSV Adjust change every corner of every selected mesh; there is "
+            "no Active Color row and no select button on the swatches. Files a, b, c open on the Properties editor's "
+            "Object Data tab: collapse Vertex Groups and Shape Keys (or Ctrl+click the Effects header) so that Color "
+            "Layers and Effects are on screen. A red warning line is cut off in the narrow Properties editor: drag its "
+            "left edge to widen it.")
+SHOWN4 = """Shown colours and alpha (what the viewport shows, after the effects) can be read in the Python Console, in
+Object Mode: `ev = C.object.evaluated_get(C.evaluated_depsgraph_get()).data; print([tuple(round(c * 255) for c in
+ev.color_attributes["Color"].data[p.loop_start].color_srgb) for p in ev.polygons])` (first corner of each face, RGBA).
+Numbers below may be off by one (byte rounding)."""
+
+
+def hexs(c):
+    return "%02X%02X%02X" % tuple(c[:3])
+
+
+def target_of(base, content, target):
+    """The colour target rule written out: the target's channels from `content`, the others from `base` (bytes)."""
+    return tuple(content[k] if "RGB"[k] in target else base[k] for k in range(3))
+
+
+def m4_a_target_channels():
+    coll = collection("Board")
+    base = [rgb(220, 40, 40), rgb(40, 180, 70), rgb(40, 60, 220), rgb(240, 240, 240)]
+    ob = plate("Board", 4, 1, coll, size=2.0, faces=base)
+    make_stack(ob)
+    add_effect('SOLID', color=(0.0, 0.0, 0.0), blend='MIX', strength=1.0)
+    finish_object_mode(ob)
+    rows = []
+    for t in ("RGB", "R", "G", "B", "RG", "RB", "GB"):
+        rows.append(f"| {t} | " + " | ".join(str(target_of(b, (0, 0, 0), t)) for b in base) + " |")
+    half = [u8(blends()["MIX"](np.array(b[:3]) / 255, np.zeros(3), 0.5)) for b in base]
+    r_half = [target_of(b, h, "R") for b, h in zip(base, half)]
+    return f"""Effect Target on the colour channels. "Board": 4 faces, stored {', '.join(str(b[:3]) for b in base)}
+(red, green, blue, white). One Solid Color, black, Mix, strength 1, Target RGB: the board shows black. Object Mode.
+{SHOWN4}
+1. The Solid Color row has the Target drop-down (RGB) left of the blend mode. Open it: RGB, R, G, B, RG, RB,
+   GB, Alpha (no RGBA).
+2. Set each target in turn; the faces show (only the target's channels take the black, the others and
+   the alpha stay as stored):
+
+| Target | Red face | Green face | Blue face | White face |
+|---|---|---|---|---|
+{chr(10).join(rows)}
+
+   So with R the white face turns cyan, with G magenta, with B yellow; RG leaves blue, RB green, GB red.
+3. Target R, strength 0.5 (the number field in the effect's row): {', '.join(map(str, r_half))} (red halfway to
+   black, green and blue as stored). Strength back to 1.
+4. Target RGB again: all black. No warning line in the settings box at any point (the base "Color" is RGBA).
+5. Ctrl+Z back through the steps: each target change and the strength changes are one step each; Ctrl+Shift+Z
+   forward."""
+
+
+def m4_b_alpha_gradient():
+    coll = collection("Faded")
+    col = column("Column", (0, 0, 0), (1, 1, 4), coll, levels=4, color=rgb(200, 80, 40))
+    make_stack(col)
+    g = add_effect('GRADIENT', blend='MIX')
+    lo, hi = 64, 192
+    g.gradient.vertx_gradient.stops[0].color = (lo / 255,) * 3
+    g.gradient.vertx_gradient.stops[1].color = (hi / 255,) * 3
+    finish_object_mode(col)
+    alpha = [u8((lo + (hi - lo) * z / 4) / 255) for z in range(5)]
+    half = [u8(blends()["MIX"](1.0, a / 255, 0.5)) for a in alpha]
+    return f"""Effect Target Alpha with a gradient: the replacement of v3.5.3's Alpha Gradient. "Column" (orange
+(200, 80, 40), alpha 255; 4 rings, heights 0..4) with one gradient, grey {lo} at the bottom to grey {hi} at the top,
+Mix, strength 1. Object Mode, Target RGB: the column shows the gradient's greys ({', '.join(map(str, alpha))} at
+heights 0..4). {SHOWN4}
+1. Click the gradient's row, Target > Alpha: the column shows its stored orange again (only its alpha changes now).
+   No warning line (the base "Color" is RGBA).
+2. Color Layers: Color's view toggle (the picture icon in its row): the column shows its alpha as grey: {alpha[0]}
+   at the bottom (the bottom face all {alpha[0]}), {alpha[-1]} at the top (the top face all {alpha[-1]}); heights
+   0..4: {', '.join(map(str, alpha))}. The Spreadsheet (Face Corner, "Color") still shows alpha 255 everywhere: stored
+   values are untouched.
+3. Strength 0.5: alpha halfway between 255 and the gradient: heights 0..4 {', '.join(map(str, half))}. Back to 1.
+4. A mask on it: click the column, Tab (Edit Mode; the view stays on), face select (3), select the 4 side faces of
+   the lowest ring (between heights 0 and 1), press "Replace" on the effect's Mask row (first button): only those 4
+   faces keep the gradient's alpha ({alpha[0]} at their bottom edge to {alpha[1]} at their top edge); every other face
+   is white (255: the stored alpha); Alt+A to see them without the selection tint (the gradient's tube stands in
+   front of the column). Ctrl+Z (twice after Alt+A): the mask is gone, the whole column graded again. Tab out.
+5. View toggle off: orange as stored. Ctrl+Z back through the steps: one step each."""
+
+
+def m4_c_alpha_from_layer():
+    coll = collection("Sourced")
+    src = [rgb(r, 30, 90, a=a) for r, a in zip((40, 100, 160, 220), (250, 180, 110, 40))]
+    ob = plate("Plate", 4, 1, coll, size=2.0, color=rgb(200, 80, 40))
+    paint(ob, "Src", per_face(ob, src))
+    ob.data.color_attributes.active_color_name = "Color"
+    ob.data.color_attributes.render_color_index = ob.data.color_attributes.find("Color")
+    make_stack(ob)
+    add_effect('LAYER', source="Src", blend='MIX', strength=1.0, target='ALPHA')
+    finish_object_mode(ob)
+    alphas, reds = [s[3] for s in src], [s[0] for s in src]
+    return f"""Target Alpha from a Color Layer effect: the source is read by its tag (as masks are). "Plate": 4 faces,
+"Color" orange (200, 80, 40) alpha 255 (the base, active); "Src": {', '.join(f'{s[:3]} alpha {s[3]}' for s in src)}.
+One Color Layer effect "Src", Mix 1, Target Alpha. Object Mode. The plate shows orange (the alpha is not seen yet).
+{SHOWN4}
+1. Color Layers: Color's view toggle (picture icon): greys {', '.join(map(str, alphas))} (Src is RGBA: its alpha).
+2. Unlock tag editing (pencil). Src's tag > A: the same greys {', '.join(map(str, alphas))} (an 'A' layer: its alpha).
+3. Src's tag > R: greys {', '.join(map(str, reds))} (its red).
+4. Src's tag > RGBA: the alphas again.
+5. Color's tag > RGB: the view toggle goes (an RGB layer has none), the plate is orange, the effect's
+   Target turns red and its settings box shows 'Base is "RGB": Alpha not used'. Target > RGB: both go; the plate shows Src's
+   colours ({', '.join(str(s[:3]) for s in src)}).
+6. Color's tag > A: the plate shows Color's alpha as grey (255 everywhere: an 'A' layer is always viewed), and the
+   red line 'Base is "A": RGB not used'. Target > Alpha: the line goes, greys
+   {', '.join(map(str, alphas))}. Color's tag > RGBA (the view toggle is off again: orange).
+7. Ctrl+Z back through the steps: each tag change, toggle and target change is one step."""
+
+
+def adjust_hsv(c, dh=0.0, ds=0.0, dv=0.0):
+    """HSV Adjust on one colour as v3.5.3 does it (float32 bytes, float32 x 255 + 0.5 truncated)."""
+    f = np.array(c[:3], np.float32) * np.float32(1 / 255)
+    h, s, v = colorsys.rgb_to_hsv(*f.tolist())
+    out = colorsys.hsv_to_rgb((h + dh) % 1.0, min(1.0, max(0.0, s + ds)), min(1.0, max(0.0, v + dv)))
+    return tuple(int(x) for x in (np.clip(np.array(out, np.float32), 0, 1) * np.float32(255) + np.float32(0.5))
+                 .astype(np.uint8))
+
+
+def m4_d_object_mode():
+    red, white, blue = rgb(220, 40, 40), rgb(240, 240, 240), rgb(40, 60, 220)
+    a = grid("A", 2, 2, location=(0, 0, 0))
+    paint(a, "Color", per_face(a, [red, white, white, red]))
+    b = grid("B", 2, 2, location=(2.5, 0, 0))
+    paint(b, "Color", per_face(b, [blue, white, white, blue]))
+    twin = bpy.data.objects.new("B Twin", b.data)
+    twin.location = (5, 0, 0)
+    bpy.context.scene.collection.objects.link(twin)
+    c = grid("C", 2, 2, location=(0, -2.5, 0))
+    paint(c, "Color", per_face(c, [red, white, white, red]))
+    tagged = [rgb(200, 40, 60), rgb(90, 180, 20), rgb(30, 70, 220), rgb(250, 250, 250)]
+    t = grid("Tagged", 2, 2, location=(2.5, -2.5, 0))
+    paint(t, "Color", per_face(t, tagged))
+    tag_layer(t, "Color", 'R')
+    finish_object_mode(a, [b, twin])
+    orange = (255, 160, 0)
+    hue = [adjust_hsv(x, 60 / 360) for x in (red, blue)]
+    set_c = (51, 128, 230)
+    return f"""Object Mode colour editing. Five 2 x 2 plates, all on a layer "Color": A (red / white), B (blue /
+white), B Twin (shares B's mesh), C (red / white, like A) and Tagged (its "Color" tagged R; faces
+{', '.join(str(x[:3]) for x in tagged)}). Object Mode; A, B and B Twin selected, A active; C and Tagged not
+selected. The VertX panel is in the left tool region.
+1. The panel: Set Color, HSV Adjust and Object Colors with 3 swatches: {red[:3]}, {white[:3]}, {blue[:3]} (the selected
+   meshes; B's mesh once). No Active Color row, no select (arrow) buttons left of the swatches. Hover the Set Color
+   check mark: the tooltip says it acts on "the whole of every selected object".
+2. Drag the red swatch's picker: A's red faces follow live; C's red faces do not (not selected). Close the picker
+   (click the viewport), Ctrl+Z once: A red again; Ctrl+Shift+Z: the dragged colour again; Ctrl+Z.
+3. Set the Set Color field to {orange} (hex {hexs(orange)}), press the check mark: every face of A, B and B Twin turns
+   orange (B Twin: the same mesh as B); C and Tagged unchanged. Swatches: one, orange. Ctrl+Z.
+4. HSV Adjust: type 60 in Hue, press its +: red becomes {hue[0]}, blue {hue[1]} (shifted once, B's mesh is not
+   shifted twice), white stays. Ctrl+Z (one step per click). Hue back to 1.
+5. Click an empty spot of the viewport (nothing selected): the panel shows only the Set Color row, its check mark
+   greyed out; no HSV Adjust, no swatches.
+6. Click Tagged (selected alone): the swatches list its red alone: {', '.join(str((x[0], 0, 0)) for x in tagged)}.
+   Set Color {set_c} (hex {hexs(set_c)}): every face's red becomes {set_c[0]}, green and blue stay (the faces show
+   {', '.join(str((set_c[0], *x[1:3])) for x in tagged)}). Ctrl+Z.
+7. Properties > Object Data > Color Layers: Color's view toggle (R as grey): the faces show greys
+   {', '.join(str(x[0]) for x in tagged)} and the swatches list those greys. Set Color {set_c}: every face shows grey
+   {max(set_c)} (the colour's brightest channel goes into red; Spreadsheet: G, B unchanged). Ctrl+Z. Toggle off.
+8. Back in Edit Mode on any of them (Tab), the panel is as before (Active Color row, select buttons)."""
+
+
+def m4_e_object_mode_effects():
+    coll = collection("Stacked")
+    alphas = (255, 170, 85, 0)
+    base = [rgb(200, 80, 40, a=alphas[0]), rgb(60, 160, 80, a=alphas[1]), rgb(40, 80, 200, a=alphas[2]),
+            rgb(230, 230, 230, a=alphas[3])]
+    ob = plate("Plate", 4, 1, coll, size=2.0, faces=base)
+    nb = plate("Neighbour", 4, 1, coll, size=2.0, location=(0, -1.5, 0), color=rgb(150, 150, 150))
+    make_stack(ob)
+    tint = (1.0, 1.0, 1.0)
+    add_effect('SOLID', color=tint, blend='MIX', strength=0.6)
+    finish_object_mode(ob)
+    mix = blends()["MIX"]
+    shown = [u8(mix(np.array(b[:3]) / 255, np.array(tint), 0.6)) for b in base]
+    black = u8(mix(np.zeros(3), np.array(tint), 0.6))
+    nb_shown = u8(mix(np.full(3, 150 / 255), np.array(tint), 0.6))
+    set_c = (40, 200, 90)
+    up = [adjust_hsv((a, a, a), dv=0.1)[0] for a in alphas]
+    return f"""Object Mode with an effect stack and with the Channel View modifier. Collection "Stacked": "Plate"
+(4 faces, stored {', '.join(f'{b[:3]} alpha {b[3]}' for b in base)}) and "Neighbour" (grey (150, 150, 150)), one
+Solid Color white Mix 0.6 over both. Object Mode, Plate selected and active. The viewport shows the composite: Plate
+{', '.join(map(str, shown))}, Neighbour {nb_shown}. {SHOWN4}
+1. The VertX panel lists Plate's stored colours (4 swatches {', '.join(str(b[:3]) for b in base)}), not the
+   composite.
+2. Drag the orange swatch's picker: Plate's first face follows live, still lightened by the effect. Close the picker,
+   Ctrl+Z once: back; Ctrl+Shift+Z, Ctrl+Z.
+3. Set Color (0, 0, 0) (hex 000000): Plate is stored black everywhere and shows {black}; the swatches become one
+   black; Neighbour unchanged. Ctrl+Z.
+4. Properties > Object Data > Color Layers: Color's view toggle: Plate shows its alpha as grey {', '.join(map(str, alphas))}
+   (the Modifier tab now lists "VertX Channel View" after "VertX Effects"); the swatches list those 4 greys.
+5. Set Color {set_c} (hex {hexs(set_c)}): every face of Plate shows grey {max(set_c)} (alpha {max(set_c)}, the colour's
+   brightest channel; the Spreadsheet: RGB unchanged). Ctrl+Z.
+6. Open the grey {alphas[2]} swatch's picker and drag its value bar (the vertical bar right of the wheel; the wheel
+   itself changes hue and saturation, which a grey's channel does not hold): that face's grey follows live. Close,
+   Ctrl+Z once.
+7. HSV Adjust: type 10 in Value, press its +: greys {', '.join(map(str, up))}. Ctrl+Z. Value back to 1.
+8. Toggle off: the composite again, the stored colours as at the start."""
+
+
+def m4_f_gradient_set_color():
+    coll = collection("Graded")
+    col = column("Column", (0, 0, 0), (1, 1, 4), coll, levels=4)
+    make_stack(col)
+    g = add_effect('GRADIENT')  # black to white, Multiply over white: the column shows the gradient itself
+    gob = g.gradient
+    select_only(gob)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.subdivide(number_cuts=1)  # a middle point (a pinned stop at first) ...
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.mode_set(mode='EDIT')
+    with bpy.context.temp_override(vx_gradient=gob):
+        assert bpy.ops.vertx_artist.stop_remove(index=1) == {'FINISHED'}  # ... made a shape point
+        assert bpy.ops.vertx_artist.stop_add(index=0) == {'FINISHED'}  # a percent stop, 50 %, grey
+    kinds = [s.kind for s in gob.vertx_gradient.stops]
+    assert len(kinds) == 3, kinds
+    bpy.context.tool_settings.mesh_select_mode = (True, False, False)
+    bpy.ops.mesh.select_all(action='DESELECT')
+    orange = (255, 160, 0)
+    mid = (128, 128, 128)
+
+    def at(z, start, end):  # the column's colour at height z: `start`, the percent stop at height 2, `end`
+        a, b, t = (start, mid, z / 2) if z <= 2 else (mid, end, (z - 2) / 2)
+        return u8((np.array(a) + (np.array(b) - a) * t) / 255)
+    before = [at(z, (0, 0, 0), (255, 255, 255)) for z in range(5)]
+    after = [at(z, (0, 0, 0), orange) for z in range(5)]
+    both = [at(z, orange, orange) for z in range(5)]
+    return f"""Set Color on gradient stops. "Column" (white, 4 rings, heights 0..4) with one gradient, Multiply (so the
+column shows the gradient itself): Start black, a 50 % stop grey (128, 128, 128), End white, on a path of three points
+(the middle one a shape point, no stop; the 50 % stop's bulge on the tube sits at the same height). The file opens in Edit Mode on the gradient's path (vertex select, nothing
+selected); its stop list is in Properties > Object Data > Effects. Heights 0..4 show {', '.join(map(str, before))}
+(the column's colours may be off by one: byte rounding).
+1. The VertX panel shows the Set Color row alone (no HSV Adjust, no swatches). Hover the check mark: "Apply the color
+   to the pinned stops at the selected points of the gradient's path".
+2. Set the Set Color field to {orange} (hex {hexs(orange)}). Nothing selected, press the check mark: the status bar
+   says "No pinned stop selected"; nothing changes.
+3. Select the middle point (a shape point) alone, check mark: "No pinned stop selected" again.
+4. Select the top point (End) alone, check mark: End becomes orange in the stop list, the tube's top and the column's
+   top turn orange: heights 0..4 {', '.join(map(str, after))}; the 50 % stop keeps its grey. Ctrl+Z once: End white
+   again, the column as before; Ctrl+Shift+Z: orange again; Ctrl+Z.
+5. Select all (A), check mark: Start and End orange (the 50 % stop and the shape point untouched): heights 0..4
+   {', '.join(map(str, both))}. Ctrl+Z.
+6. Select the top point, check mark, Tab out: the column keeps its orange top and the stop list its orange End."""
+
+
 SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families), ("c_mixed_corners", c_mixed),
              ("d_bare_mesh", d_bare), ("e_wrong_types", e_wrong_types), ("f_multi_object", f_multi),
              ("g_alpha", g_alpha), ("h_hidden_and_selected", h_hidden), ("i_many_colors", i_many),
@@ -1144,7 +1396,11 @@ SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families)
              ("m3_a_layers_panel", m3_a_panel), ("m3_b_channel_tags", m3_b_tags), ("m3_c_views", m3_c_views),
              ("m3_d_rename", m3_d_rename),
              ("m3_f_mask_channels", m3_f_mask_channels), ("m3_g_fold_old_alpha", m3_g_fold_old_alpha),
-             ("m3_h_two_channels", m3_h_two_channels)]
+             ("m3_h_two_channels", m3_h_two_channels),
+             ("m4_a_target_channels", m4_a_target_channels), ("m4_b_alpha_gradient", m4_b_alpha_gradient),
+             ("m4_c_alpha_from_layer", m4_c_alpha_from_layer), ("m4_d_object_mode", m4_d_object_mode),
+             ("m4_e_object_mode_effects", m4_e_object_mode_effects),
+             ("m4_f_gradient_set_color", m4_f_gradient_set_color)]
 
 
 # --- reference for the README's numbers (no add-on code) ------------------------------------------------------
@@ -1200,7 +1456,7 @@ def set_view(name, color_type='VERTEX'):
                 bpy.ops.view3d.view_all(center=False)
         if name in VIEWS:
             sp.region_3d.view_location, sp.region_3d.view_distance = VIEWS[name]
-    if name.startswith(("m2_", "m3_")):  # the Color Layers and Effects panels: Properties editor, Object Data tab
+    if name.startswith(("m2_", "m3_", "m4_")):  # the Color Layers and Effects panels: Properties editor, Object Data tab
         for scr in bpy.data.screens:
             for area in scr.areas:
                 if area.type == 'PROPERTIES':
@@ -1208,7 +1464,7 @@ def set_view(name, color_type='VERTEX'):
 
 
 MILESTONES = {"m1": "Milestone 1: core colours", "m2": "Milestone 2: effects and gradients",
-              "m3": "Milestone 3: color layers and views"}
+              "m3": "Milestone 3: color layers and views", "m4": "Milestone 4: tools and modes"}
 
 
 def folder(name):
@@ -1237,8 +1493,8 @@ def write_readme(sections):
                  "Each file opens with solid shading showing attribute colours. The VertX panel sits in the left tool "
                  "region (the default Panel Location); the files are saved with that region widened. If it shows only "
                  "icons, drag the tool region's right edge to the right.", ""]
-        if m in ("m2", "m3"):
-            lines += [M2_INTRO if m == "m2" else M3_INTRO, ""]
+        if m in ("m2", "m3", "m4"):
+            lines += [{"m2": M2_INTRO, "m3": M3_INTRO, "m4": M4_INTRO}[m], ""]
         for name, text in sections:
             if folder(name) == m:
                 lines += [f"## {name}.blend", "", text, ""]
