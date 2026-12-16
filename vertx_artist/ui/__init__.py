@@ -1,7 +1,7 @@
 """The 3D View UI, laid out as v3.5.3: a header box (Set Color), an "HSV Adjust" box and an "Adjust Object Colors"
 box. In the left tool region (default) they are drawn above the tools; in the sidebar ("VertX Artist" tab) each is
 its own panel. Removed on purpose since v3.5.3: Checkpoint, Refresh, palettes (come back in M5), the pie menu.
-The "Effects" panel lives in Properties > Object Data (ui/effects.py).
+The "Color Layers" and "Effects" panels live in Properties > Object Data (ui/layers.py, ui/effects.py).
 New since v3.5.3: the "Active Layers" list (only when the edited meshes use several layer names, or the one they use
 is switched off) and the scrolling list box for long swatch lists."""
 import math
@@ -11,7 +11,7 @@ import bpy
 from .. import prefs
 from ..colors import live, setup
 from ..core import attrs, table
-from . import effects
+from . import effects, layers
 
 LIST_MIN_ROWS = 3  # the list box's handle shrinks it down to this many rows
 
@@ -205,11 +205,11 @@ def draw_tools(self, context):
     layout = self.layout
     draw_header(layout, context)
     if usable_layer(context):
-        layout.separator(factor=1.0)
+        layout.separator(factor=0.5)
         draw_hsv(layout.box(), context)
-        layout.separator(factor=1.0)
+        layout.separator(factor=0.5)
         draw_object_colors(layout, context)
-    layout.separator(factor=0.5)
+    layout.separator(factor=0.25)
 
 
 class SidebarPanel:
@@ -310,14 +310,15 @@ def relocate():
 
 
 def register():
-    """The popover, the list type and the Effects panel always; the colour UI where the preference puts it."""
-    for cls in (VERTX_PT_preferences, VERTX_UL_swatches) + effects.classes:
+    """The popover, the list type, the Color Layers and Effects panels (in this order: Properties shows them so) always;
+    the colour UI where the preference puts it."""
+    for cls in (VERTX_PT_preferences, VERTX_UL_swatches) + layers.classes + effects.classes:
         bpy.utils.register_class(cls)
     relocate()
 
 
 def unregister():
     bpy.types.VIEW3D_PT_tools_active.remove(draw_tools)
-    for cls in SIDEBAR + (VERTX_PT_preferences, VERTX_UL_swatches) + effects.classes:
+    for cls in SIDEBAR + (VERTX_PT_preferences, VERTX_UL_swatches) + layers.classes + effects.classes:
         if cls.is_registered:
             bpy.utils.unregister_class(cls)

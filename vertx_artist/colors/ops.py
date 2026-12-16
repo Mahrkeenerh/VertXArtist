@@ -1,4 +1,5 @@
-"""Set Color, Select By Color and HSV Adjust (Edit Mode, all meshes in scope, each on its own active layer).
+"""Set Color, Select By Color and HSV Adjust (Edit Mode, all meshes in scope, each on its own active layer, writing the
+channels its tag and view toggle say: core/channels.py).
 
 Set Color and HSV Adjust act on whatever is selected, whatever layers are switched off in the panel; Select By Color
 belongs to the swatch list and only sees the listed layers (table.Table.listed)."""
@@ -8,10 +9,8 @@ import bmesh
 import bpy
 import numpy as np
 
-from ..core import attrs, table, undo
+from ..core import attrs, channels, table, undo
 from . import live
-
-RGB_ONLY = (True, True, True, False)
 
 
 def selected_skipped():
@@ -56,14 +55,12 @@ def selected_loops(bm):
 class VERTX_OT_set_color(bpy.types.Operator):
     bl_idname = "vertx_artist.set_color"
     bl_label = "Set Color"
-    bl_description = "Apply the color to the selection (from the panel: RGB, alpha left alone)"
+    bl_description = ("Apply the color to the selection (the channels the layer's tag says; RGB on an RGBA layer; "
+                      "a layer shown as grey takes the color's value into that channel)")
     bl_options = {'REGISTER', 'UNDO'}
 
     color: bpy.props.FloatVectorProperty(name="Color", size=3, subtype='COLOR_GAMMA', min=0.0, max=1.0,
                                          default=(1, 1, 1))
-    # Not in the redo panel until layer channel tags (M3) set them: Set Color writes RGB and leaves alpha alone.
-    alpha: bpy.props.FloatProperty(name="Alpha", min=0.0, max=1.0, default=1.0, options={'HIDDEN'})
-    mask: bpy.props.BoolVectorProperty(name="Channels", size=4, default=RGB_ONLY, options={'HIDDEN'})
     use_static: bpy.props.BoolProperty(
         default=False, options={'HIDDEN', 'SKIP_SAVE'},
         description="Take the color from the panel (what a shortcut needs)")
@@ -76,22 +73,20 @@ class VERTX_OT_set_color(bpy.types.Operator):
         undo.flush()
         if self.use_static:  # copy the panel's colour in, so the redo panel shows what was used
             self.color = context.window_manager.vertx_settings.color
-            self.mask, self.use_static = RGB_ONLY, False
-        if not any(self.mask):
-            self.report({'WARNING'}, "No channel enabled")
-            return {'CANCELLED'}
+            self.use_static = False
         objs, _ = table.scope()  # no scan: Set Color needs no table
         if not objs:
             self.report({'WARNING'}, "No usable color layer")
             return {'CANCELLED'}
         warn_skipped(self)
-        rgba = attrs.to_u8((*self.color, self.alpha))
+        rgb = attrs.to_u8(self.color)
         total = 0
         for ob, layer in objs:
             bm = bmesh.from_edit_mesh(ob.data)
             loops = selected_loops(bm)
             if loops:
-                attrs.write_loops(loops, attrs.loop_layer(bm, layer), rgba, tuple(self.mask))
+                value, mask = channels.written(rgb, channels.mode(ob.data, layer))
+                attrs.write_loops(loops, attrs.loop_layer(bm, layer), value, mask)
                 bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
                 total += len(loops)
         if total == 0:
@@ -233,7 +228,7 @@ class VERTX_OT_adjust_hsv(bpy.types.Operator):
             loops = attrs.resolve_loops(bm, scan.starts, corners[np.argsort(which, kind="stable")])
             at = 0
             for k, n in zip(keys.tolist(), counts.tolist()):
-                attrs.write_loops(loops[at:at + n], lay, np.array([*adjust(k, h, s, v), 0], np.uint8), RGB_ONLY)
+                attrs.write_loops(loops[at:at + n], lay, *channels.written(adjust(k, h, s, v), scan.mode))
                 at += n
             bmesh.update_edit_mesh(me, loop_triangles=False, destructive=False)
             done = True

@@ -86,11 +86,11 @@ class VertXEffect(bpy.types.PropertyGroup):
     strength: bpy.props.FloatProperty(name="Strength", min=0.0, max=1.0, default=1.0, subtype='FACTOR',
                                       update=_value("strength"))
     visible: bpy.props.BoolProperty(name="Visible", default=True)  # the eye operator rebuilds
-    # Where the effect applies: the alpha of this colour layer (empty: everywhere; a mesh without it: nowhere); see
+    # Where the effect applies: the channel of this colour layer its tag says (empty: everywhere; a mesh without it: nowhere); see
     # stack/masks.py, also for `mask_made` (the selection buttons made the layer for it).
     mask: bpy.props.StringProperty(name="Mask", update=_mask, search=_layers, search_options={'SORT'},
-                                   description="Color layer whose alpha says where the effect applies (empty: "
-                                               "everywhere)")
+                                   description="Color layer whose alpha (red for an RGB or R layer; green, blue for "
+                                               "a G, B layer) says where the effect applies (empty: everywhere)")
     mask_made: bpy.props.BoolProperty(options={'HIDDEN'})
 
     def gone(self):

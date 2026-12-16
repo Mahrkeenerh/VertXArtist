@@ -36,19 +36,24 @@ class VertXPreferences(bpy.types.AddonPreferences):
     gradient_stop_size: bpy.props.FloatProperty(
         name="Gradient Stop Size", description="Size of the gradients' stop markers (display only)",
         default=1.0, min=0.01, soft_min=0.1, soft_max=5.0, update=_resize)
+    hide_edit_warning: bpy.props.BoolProperty(
+        name="Hide Edit Warning", description="Hide warning about editing layer channels", default=False)
 
     def draw(self, context):
         draw(self.layout, self)
 
 
 def draw(layout, p):
-    """Every preference, in three groups (the add-on preferences and the colour panel's gear show this)."""
+    """Every preference, in four groups (the add-on preferences and the colour panel's gear show this)."""
     layout.prop(p, "panel_location")
     col = layout.column(align=True)
     col.label(text="Object Colors")
     col.prop(p, "object_color_columns")
     col.prop(p, "list_threshold")
     col.prop(p, "selection_tolerance")
+    col = layout.column(align=True)
+    col.label(text="Color Layers")
+    col.prop(p, "hide_edit_warning")
     col = layout.column(align=True)
     col.label(text="Gradients")
     draw_gradients(col, p)

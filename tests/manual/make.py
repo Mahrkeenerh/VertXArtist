@@ -419,7 +419,7 @@ follow every change on their own.
 
 WHITE_RGBA = rgb(255, 255, 255)
 M2_INTRO = ("The Effects panel is in the Properties editor, Object Data tab (each file opens on that tab). An effect is "
-            "blended over the stack's base layer by a geometry-nodes modifier \"VertX\" on every mesh of the "
+            "blended over the stack's base layer by a geometry-nodes modifier \"VertX Effects\" on every mesh of the "
             "collection; the stored colours (what every VertX tool reads and writes) never change, the viewport shows "
             "the result. Files m2_f, h and i open in Edit Mode, the others in Object Mode. Effects is the last panel of the "
             "Object Data tab: Ctrl+click its header to collapse every other panel there. Every change made in the "
@@ -537,7 +537,7 @@ def m2_a_first():
 1. Bare is active: the Effects panel shows a red "Add Color Layer" button (no dead end). Click it: Bare gets a white
    "Color" layer; the panel now offers "Create Effects on "Props"". Ctrl+Z: the layer is gone, the red button back.
    Ctrl+Shift+Z.
-2. Click "Create Effects on "Props"": all three get a modifier "VertX" (Modifier tab: first in the list, "Edit Mode"
+2. Click "Create Effects on "Props"": all three get a modifier "VertX Effects" (Modifier tab: first in the list, "Edit Mode"
    display off: an empty stack costs nothing). The panel shows Base Layer "Color", an empty effect list with + / - and
    up / down buttons beside it (Copy Effects and the trash button below them).
 3. + > Solid Color: all three objects turn white (Mix, strength 1, the Set Color colour, white by default). Change
@@ -681,8 +681,8 @@ def m2_d_blend():
 5. Detail row: blend Mix, strength 0.25: {show(detail_mix)}.
 6. Detail's "Layer" field: its search lists Color and Detail. Base Layer:
    the same list. Set Base Layer to Detail: now Detail is what the effects are written over (the viewport shows
-   the Color layer's stored colours, as it is not the base any more: a red line under Base Layer says 'Showing
-   "Color"' with a "Show Base" button; click it and the viewport shows Detail with the effects). Set the base back to
+   the Color layer's stored colours, as it is not the base any more: a red line under Base Layer says 'Viewing
+   "Color": effects not shown' with a "Show Base" button; click it and the viewport shows Detail with the effects). Set the base back to
    Color and click "Show Base" again. (In Edit Mode Blender does not undo a change of the active layer.) The gear in
    the Effects header holds Gradient Path Size and Gradient Stop Size (display only).
 7. Each of steps 2-6 is one undo step (Ctrl+Z / Ctrl+Shift+Z), each layer picked in step 6 too (Blender records no
@@ -742,7 +742,7 @@ Color Layer "Spots" Mix 0.3.
    Click Block again for the next step.
 9. The trash button at the foot of the list's side column > Blender asks "Remove Effects: the whole stack: its
    effects, gradient objects and mask layers made from selections"; Cancel (or moving the mouse away) changes nothing. Again,
-   "Remove": Block shows its stored grey, its VertX modifier is gone (Modifier tab), the tube is gone from the
+   "Remove": Block shows its stored grey, its "VertX Effects" modifier is gone (Modifier tab), the tube is gone from the
    Outliner, the panel offers "Create Effects on "Stack"". Ctrl+Z: everything is back.
 10. Every step above is exactly one Ctrl+Z (Object Mode)."""
 
@@ -902,12 +902,235 @@ def m2_i_heavy():
     return f"""Edit Mode speed with effects on. "Heavy Plate": {len(me.loops):,} corners, a flat plate (the gradient
 runs along X), plus a Solid Color Multiply. Edit Mode, nothing selected.
 1. Select faces (box select, Ctrl+Numpad +), move a few (G), drag a swatch: judge the feel with two effects shown.
-2. Modifier tab > VertX modifier: turn "Edit Mode" display off (the square-with-vertices icon in its header): the viewport shows the
+2. Modifier tab > "VertX Effects" modifier: turn "Edit Mode" display off (the square-with-vertices icon in its header): the viewport shows the
    stored colours; repeat step 1 and compare. Turn it back on. (The add-on switches it only when the first effect is
    shown or the last one hidden; your setting is kept in between.)
 3. Select about a quarter of the plate, + > Solid Color: the mask is written in about half a
    second ({len(me.loops):,} corners; the first mask on a mesh writes every corner once). Ctrl+Z: back at once.
 4. Mask Replace / Add / Subtract with other selections: each well under a second."""
+
+
+# --- milestone 3: color layers ---------------------------------------------------------------------------------
+
+M3_INTRO = ("The Color Layers panel is in the Properties editor, Object Data tab, directly above Effects (each file opens "
+            "on that tab; Ctrl+click its header to collapse the other panels, or collapse Vertex Groups and Shape Keys, so "
+            "that Color Layers and Effects are on screen). A row: the layer's name (double-click or "
+            "Ctrl+click the active row's name to rename it), its channel tag, the view toggle (R, G, B and RGBA layers), "
+            "the render toggle. Beside the list: Add (white, one click), Add Layer from Channels (folder icon), Remove, "
+            "and the pencil that unlocks tag editing (the tag itself becomes a dropdown, the current tag checked). Below "
+            "it: Bake Alpha, only on an old v3.5.3 \"<name>_alpha\" layer. The viewport shows the active layer as "
+            "stored, all its channels (an R layer too: what its other channels hold stays visible), except as a grey: an "
+            "A layer always (its alpha), RGBA (alpha) and R, G, B (that channel) with the view toggle on. What you see "
+            "is what the tools work on: a layer shown as grey lists greys in the swatches, and Set Color, HSV Adjust and "
+            "swatch edits write the colour's value (its brightest channel) into that channel alone; otherwise the tag "
+            "says (R: the swatches show red alone and a colour writes its red; RGBA: RGB written, alpha kept). A view "
+            "only changes what the viewport shows: read stored values in the Spreadsheet editor (Face Corner domain). "
+            "Every change in the panel is one Ctrl+Z, in Edit Mode too.")
+
+
+def tag_layer(ob, name, tag):
+    """A channel tag set as the panel's menu does (the add-on's operator, on the active object)."""
+    addon()
+    select_only(ob)
+    assert bpy.ops.vertx_artist.layer_tag(layer=name, tag=tag) == {'FINISHED'}
+
+
+def m3_a_panel():
+    faces = [rgb(200, 60, 40), rgb(60, 160, 80), rgb(40, 80, 200), rgb(230, 230, 230)]
+    ob = grid("Tour", 4, 1, size=2.0)
+    paint(ob, "Spare", [rgb(255, 255, 255)] * len(ob.data.loops))
+    paint(ob, "Color", per_face(ob, faces))
+    finish_object_mode(ob)
+    mix = [(f[0], 128, 0) for f in faces]
+    return f""""Tour": 4 faces, layer "Color" ({', '.join(str(f[:3]) for f in faces)}) active and rendered, and a
+white "Spare". Object Mode.
+1. Object Data tab: "Color Layers" sits right above "Effects". Rows: Spare, then Color, each "RGBA", an RGB-picture
+   icon (the view toggle) and the camera (render; filled on Color). Beside the list: +, a folder icon, -, and the
+   pencil. Nothing below the list (Extract Alpha is gone: the view toggle shows alpha).
+2. +: a new layer "Color.001", white, active (the viewport turns white). F9 over the viewport (Edit > Adjust Last
+   Operation; the Properties editor shows no redo panel): Color red: the layer turns red. Ctrl+Z: the layer is gone.
+3. The folder icon ("Add Layer from Channels"): a dialog with Layer Name ("Color"), Channels (RGBA), and per
+   channel a Color Layer and a Flat Value (v3.5.3's dialog without its Correction column: values are copied as
+   displayed; the flat values start at 1.0, white). Channels RGB, R channel "Color", G channel None with Flat Value
+   0.5, B channel None with Flat Value 0, OK: a layer
+   "Color.001" (Blender makes the name unique) tagged RGB, faces {', '.join(map(str, mix))}. The A row is not offered
+   (RGB has no alpha).
+4. -: removes the active layer ("Color.001"); the row above it ("Color") becomes active.
+5. Camera icon on "Spare": Spare becomes the render layer (its camera filled, Color's empty).
+6. Pencil: a warning "Warning - editing layer channels may result in unwanted behavior." with "Don't show again"; OK:
+   the pencil stays pressed and every row's tag becomes a dropdown, all the same width, "RGBA" not cut (click it: the
+   nine tags, the current one checked; Esc). Pencil again: off, plain tags, no warning. Turn it on with "Don't show again" ticked: no warning any more (Preferences > Add-ons > VertX Artist,
+   group "Color Layers": "Hide Edit Warning"; also in the VertX panel's gear).
+7. Ctrl+Z back through steps 6-2: one step each."""
+
+
+def m3_b_tags():
+    cols = [rgb(200, 40, 40, a=40), rgb(40, 180, 60, a=110), rgb(30, 60, 220, a=180), rgb(240, 240, 240, a=250)]
+    ob = grid("Tagged", 8, 2)
+    paint(ob, "Paint", per_face(ob, [cols[c // 2] for r in range(2) for c in range(8)]))
+    finish(ob)
+    set_c = (51, 128, 230)
+    lists = {"RGBA": [c[:3] for c in cols], "R": [(c[0], 0, 0) for c in cols], "G": [(0, c[1], 0) for c in cols],
+             "A": [(c[3],) * 3 for c in cols], "R grey": [(c[0],) * 3 for c in cols]}
+    alpha_up = [min(255, round((c[3] / 255 + 0.1) * 255)) for c in cols]
+    return f""""Tagged": 8 x 2 faces, layer "Paint" in 4 colours, each with its own alpha, in columns of two:
+{', '.join(f'{c[:3]} alpha {c[3]}' for c in cols)}. Edit Mode, face select, nothing selected. Unlock tag editing (pencil) first. The tag
+decides what Adjust Object Colors lists and what Set Color, HSV Adjust and a swatch edit write. Check stored values
+in the Spreadsheet (Face Corner, "Paint").
+Swatches are listed in any order (the values are what counts).
+1. RGBA (the default): 4 swatches {lists['RGBA']}.
+2. Click the tag "RGBA" (a dropdown) > A: the swatches become 4 greys {lists['A']} (the alphas); the viewport shows
+   the alpha as grey (an 'A' layer is always viewed while active). Select the leftmost two columns, Set Color field
+   {set_c}, Set Color: those faces' alpha becomes {max(set_c)} (an 'A' layer takes a colour's brightest channel), RGB
+   unchanged. Ctrl+Z.
+3. Select all, HSV Adjust Value + 10 % (type 10 in Value, press +): alphas {[c[3] for c in cols]} become
+   {alpha_up} (each may be one off), RGB unchanged. Ctrl+Z.
+4. Tag R: swatches {lists['R']}; the viewport still shows Paint as stored, all channels (what G and B hold stays
+   visible). Drag the first swatch's picker: only red changes (Spreadsheet: G, B and alpha stay). Ctrl+Z. Set Color
+   {set_c} on a selection: red becomes {set_c[0]}, the rest stays (the faces show ({set_c[0]}, g, b)). Ctrl+Z.
+5. R's view toggle (picture icon in its row): red as grey, faces {lists['R grey']}; the swatches list those greys.
+   Select the leftmost two columns, Set Color {set_c}: they show grey {max(set_c)} (the colour's brightest channel goes
+   into red), G, B and alpha unchanged. Ctrl+Z. Toggle off: as stored again, swatches {lists['R']}.
+6. Tag G: swatches {lists['G']}. Tag RGB: as RGBA (alpha left alone by every tool).
+7. Each tag change and each toggle is one Ctrl+Z (also in Edit Mode)."""
+
+
+def m3_c_views():
+    coll = collection("Viewed")
+    alphas = [0, 85, 170, 255]
+    ob = plate("Panel", 4, 1, coll, size=2.0, faces=[rgb(200, 80, 40, a=a) for a in alphas])
+    paint(ob, "Alpha", per_face(ob, [rgb(0, 0, 0, a=a) for a in (255, 170, 85, 0)]))
+    ob.data.color_attributes.active_color_name = "Color"
+    ob.data.color_attributes.render_color_index = ob.data.color_attributes.find("Color")
+    make_stack(ob)
+    tag_layer(ob, "Alpha", 'A')
+    finish_object_mode(ob)
+    red_half = u8(blends()["MIX"](np.array([200, 80, 40]) / 255, np.array([1.0, 0, 0]), 0.5))
+    set_a = [128, 128] + alphas[2:]
+    return f""""Panel": 4 faces in collection "Viewed" (with Effects), layer "Color" (200, 80, 40) with alpha
+{alphas} left to right, and "Alpha", an 'A' layer with alpha 255, 170, 85, 0. Object Mode, "Color" active.
+1. Click the "Alpha" row: the viewport shows greys 255, 170, 85, 0 (its alpha; no toggle needed). Effects shows a red
+   line 'Viewing "Alpha": effects not shown' with "Show Base" (M2: the active layer is not the stack's base; expected). Click "Color":
+   orange again. Modifier tab: a modifier "VertX Channel View", last (pinned), render off (camera icon), viewport display off
+   while nothing is viewed.
+2. Color's view toggle (the picture icon in its row; tooltip "...show its alpha channel as grey..."): greys {alphas}.
+   The Spreadsheet still shows (200, 80, 40) with those alphas: stored colours are untouched.
+3. The tools follow the view. Tab into Edit Mode (the view stays on): the swatches list 4 greys {alphas}. Select the
+   two left faces, Set Color field (128, 128, 128), Set Color: greys {set_a}; the Spreadsheet: those faces' alpha 128,
+   RGB still (200, 80, 40). Set Color (40, 200, 90): alpha 200 (the brightest channel). Ctrl+Z twice, Tab out. With
+   the toggle off Set Color writes RGB and keeps alpha, as before.
+4. Effects: + > Solid Color, colour red, strength 0.5: nothing changes (the view is the last stage: alpha is shown).
+   Toggle off: the effect shows ({red_half}). Toggle on again.
+5. Unlock the tags, click Color's tag > R (a new tag switches the view off): as stored, the effect's result
+   ({red_half}). The toggle: red as grey, {red_half[0]} on every face. Tag "RG" and "RGB": as stored, no toggle (only
+   RGBA, R, G and B layers have a view).
+6. Tab into Edit Mode, deselect all (Alt+A: the selection overlay tints the faces), click the "Alpha" row: greys as in
+   step 1 in Edit Mode too; the swatches list them as greys.
+7. Save, reopen: the file opens as you left it, Spreadsheet values unchanged. Export caveat (for the docs): an export
+   that applies modifiers in viewport mode (OBJ "Apply Modifiers", glTF "Apply Modifiers") writes the viewed layer's
+   RGB as the grey; render mode or no modifiers exports the stored colours. Ctrl+A (Apply) on "VertX Channel View"
+   bakes the grey in, as on any modifier.
+8. Ctrl+Z through: each toggle and tag change one step."""
+
+
+def m3_d_rename():
+    left, right = collection("Left"), collection("Right")
+    obs = []
+    for i, coll in enumerate((left, left, right)):
+        ob = plate(("L1", "L2", "R1")[i], 4, 1, coll, location=(0, 3 * i, 0), color=rgb(150, 150, 150))
+        paint(ob, "Dirt", per_face(ob, [rgb(90, 60, 30)] * 4))
+        paint(ob, "Mask", per_face(ob, [rgb(255, 255, 255, a=a) for a in (255, 255, 0, 0)]))
+        ob.data.color_attributes.active_color_name = "Color"
+        ob.data.color_attributes.render_color_index = ob.data.color_attributes.find("Color")
+        obs.append(ob)
+    make_stack(obs[0])
+    add_effect('LAYER', source="Dirt", mask="Mask")
+    finish_object_mode(obs[0])
+    return """Rename on one mesh. Collection "Left" (Effects: a Color Layer effect "Dirt", mask "Mask") holds L1 and L2;
+collection "Right" (no Effects) holds R1. Each has layers Color (grey), Dirt (brown), Mask (left half on). L1 and L2
+show brown on their left halves. Object Mode, L1 active.
+1. Click the "Dirt" row of L1 (Effects shows a red 'Viewing "Dirt": effects not shown' line with "Show Base": M2,
+   expected), double-click its name (or Ctrl+click), type "Grime", Enter: only L1's layer is "Grime". L2 keeps "Dirt"
+   (select L2 to check), and so do the effect's row and its Layer field. Click L1's "Color" row: L1 shows no brown
+   any more (the effect reads "Dirt", which L1 no longer has), L2 still does. One Ctrl+Z takes back the rename;
+   Ctrl+Shift+Z.
+2. On L1, "Color" -> "Base": the Effects panel's Base Layer stays "Color" and shows the red 'No layer "Color" on this
+   mesh' warning (expected: L1 has left the base); select L2: no warning there. Rename L1's "Base" back to "Color".
+3. Rename "Grime" to "Mask" (taken): it becomes "Mask.001" (Blender would otherwise replace the other layer).
+4. Set a channel tag on L1's "Mask" (unlock the tags first), rename it: the tag keeps to the renamed layer.
+5. Blender's own Color Attributes panel (above): select L2, rename "Dirt" there (Ctrl+click its name) to "Soot": only
+   L2's layer changes (L1 and the effect keep their names); a tag set on the layer keeps to it. Without a tag the
+   rename is one Ctrl+Z; with a tag, Blender records its own step for the rename first, so it takes two: the first
+   undoes the tag's follow-up, the second the rename. Ctrl+Shift+Z as many times.
+6. Each rename is one Ctrl+Z, in Edit Mode too (Tab, repeat step 1 on L2)."""
+
+
+def m3_g_fold_old_alpha():
+    greys = [255, 180, 90, 20]
+    wear = [200, 100, 50, 0]
+    ob = grid("Old", 4, 1, size=2.0)
+    paint(ob, "Color", per_face(ob, [rgb(220, 120, 40)] * 4))
+    paint(ob, "Color_alpha", per_face(ob, [rgb(g, g, g) for g in greys]))  # as v3.5.3's Extract Alpha wrote it
+    paint(ob, "Spare", per_face(ob, [rgb(40, 40, 200)] * 4))
+    paint(ob, "Wear", per_face(ob, [rgb(0, 0, 0, a=a) for a in wear]))
+    ob.data.color_attributes.active_color_name = "Color"
+    ob.data.color_attributes.render_color_index = ob.data.color_attributes.find("Color")
+    tag_layer(ob, "Wear", 'A')
+    ob.data.color_attributes.active_color_name = "Color"
+    finish_object_mode(ob)
+    return f"""Folding a v3.5.3 alpha layer. "Old": 4 faces, "Color" (220, 120, 40) with alpha 255; "Color_alpha" as
+v3.5.3 left it: untagged (RGBA), its value as greys {greys} in RGB; "Spare" (40, 40, 200); "Wear", an 'A' layer with
+alpha {wear}. Object Mode, "Color" active.
+1. Click the "Color_alpha" row: it is "RGBA" and the viewport shows its greys as stored. Below the list: "Bake
+   Alpha" (offered because "Color" exists).
+2. "Bake Alpha": no dialog. "Color_alpha" is gone, "Color" is active, its alpha is {greys} (Spreadsheet, Face Corner),
+   its RGB still (220, 120, 40). One Ctrl+Z brings "Color_alpha" back; Ctrl+Shift+Z.
+3. Click "Wear" (shown as greys {wear}): no Bake Alpha (it is only for v3.5.3's layers: an alpha of your own is seen
+   with the RGBA layer's view toggle, and Add Layer from Channels copies channels between layers).
+4. Rename a layer "Spare_alpha" while "Spare" exists, tag nothing: Bake Alpha is offered on it too (the same rule);
+   on a layer "Foo_alpha" with no "Foo" it is not."""
+
+
+def m3_f_mask_channels():
+    coll = collection("Masked")
+    grey = rgb(170, 170, 170)
+    ob = plate("Plate", 8, 2, coll, color=grey)
+    stencil = [rgb(255, 255, 255) if f % 8 < 4 else rgb(0, 0, 0) for f in range(16)]
+    paint(ob, "Stencil", per_face(ob, stencil))
+    ob.data.color_attributes.active_color_name = "Color"
+    ob.data.color_attributes.render_color_index = ob.data.color_attributes.find("Color")
+    make_stack(ob)
+    add_effect('SOLID', color=(1.0, 0.0, 0.0), mask="Stencil")
+    finish(ob)
+    return """The mask channel follows the mask layer's tag. "Plate": 8 x 2 grey faces; "Stencil" painted white on the left
+half, black on the right, in its RGB (alpha 255 everywhere). One Solid Color (red) masked by "Stencil". Edit Mode, face
+select, nothing selected. Unlock tag editing (pencil).
+1. Stencil is RGBA: the effect reads its alpha (255 everywhere): the whole plate is red, and under the Mask field the red
+   line "Mask painted in color, not alpha" with "Convert to Alpha".
+2. Tag Stencil "R": the effect reads its red: only the left half is red, the warning is gone. "RGB" does the same.
+3. Select the two right-most columns (4 faces), press "Add" on the mask row: they turn red too; the Spreadsheet shows
+   Stencil's red 255 there, alpha untouched (the buttons write the channel the effect reads).
+4. Tag "G" / "B": the same with green / blue (Stencil's green and blue are still black on the right). Tag "A": all red
+   (alpha 255), no warning (an 'A' layer holds its mask in alpha by definition). Tag "RGBA": the warning is back.
+5. Each tag change is one Ctrl+Z; the plate follows."""
+
+
+def m3_h_two_channels():
+    cols = [rgb(200, 40, 60, a=30), rgb(90, 180, 20, a=120), rgb(30, 70, 220, a=200), rgb(250, 250, 250, a=255)]
+    ob = grid("Duo", 4, 1, size=2.0)
+    paint(ob, "Paint", per_face(ob, cols))
+    finish(ob)
+    set_c = (10, 200, 77)
+    two = {t: [tuple(c[i] if "RGB"[i] in t else 0 for i in range(3)) for c in cols] for t in ("RG", "RB", "GB")}
+    return f"""A two-channel tag. "Duo": 4 faces, layer "Paint" {', '.join(f'{c[:3]} alpha {c[3]}' for c in cols)}.
+Edit Mode, face select, nothing selected. Unlock tag editing (pencil).
+1. Click the tag "RGBA" > RG: the viewport still shows Paint as stored; the row has no view toggle; the swatches list
+   {two['RG']} (red and green only).
+2. Select the two left faces, Set Color {set_c}: the Spreadsheet: red {set_c[0]}, green {set_c[1]}, blue and alpha as
+   before ({cols[0][2]}, {cols[1][2]}; {cols[0][3]}, {cols[1][3]}); the faces show ({set_c[0]}, {set_c[1]}, their blue). Ctrl+Z.
+3. Drag a swatch's picker: its faces change red and green only (blue stays in the Spreadsheet). Ctrl+Z.
+4. Tag RB: swatches {two['RB']}; tag GB: swatches {two['GB']}. Tag RGBA: the view toggle is back.
+5. Each tag change is one Ctrl+Z."""
 
 
 SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families), ("c_mixed_corners", c_mixed),
@@ -917,7 +1140,11 @@ SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families)
              ("m2_a_first_effect", m2_a_first), ("m2_b_gradient_placement", m2_b_placement),
              ("m2_c_gradient_editing", m2_c_gradient_edit), ("m2_d_solid_and_layer_blends", m2_d_blend),
              ("m2_e_order_eye_remove", m2_e_order_eye_remove), ("m2_f_selection_masks", m2_f_masks),
-             ("m2_g_copies", m2_g_copies), ("m2_h_tools_with_effects", m2_h_tools), ("m2_i_heavy_effects", m2_i_heavy)]
+             ("m2_g_copies", m2_g_copies), ("m2_h_tools_with_effects", m2_h_tools), ("m2_i_heavy_effects", m2_i_heavy),
+             ("m3_a_layers_panel", m3_a_panel), ("m3_b_channel_tags", m3_b_tags), ("m3_c_views", m3_c_views),
+             ("m3_d_rename", m3_d_rename),
+             ("m3_f_mask_channels", m3_f_mask_channels), ("m3_g_fold_old_alpha", m3_g_fold_old_alpha),
+             ("m3_h_two_channels", m3_h_two_channels)]
 
 
 # --- reference for the README's numbers (no add-on code) ------------------------------------------------------
@@ -966,21 +1193,22 @@ def set_view(name, color_type='VERTEX'):
         sp = area.spaces.active
         sp.shading.type, sp.shading.color_type = 'SOLID', color_type
         sp.show_region_toolbar = True
-        sp.overlay.show_stats = name in ("c_mixed_corners", "m2_f_selection_masks")  # their READMEs count selections
+        sp.overlay.show_stats = name in ("c_mixed_corners", "m2_f_selection_masks", "m3_f_mask_channels")  # (counts)
         if win is not None:
             region = next(r for r in area.regions if r.type == 'WINDOW')
             with bpy.context.temp_override(window=win, area=area, region=region):
                 bpy.ops.view3d.view_all(center=False)
         if name in VIEWS:
             sp.region_3d.view_location, sp.region_3d.view_distance = VIEWS[name]
-    if name.startswith("m2_"):  # the Effects panel: Properties editor, Object Data tab
+    if name.startswith(("m2_", "m3_")):  # the Color Layers and Effects panels: Properties editor, Object Data tab
         for scr in bpy.data.screens:
             for area in scr.areas:
                 if area.type == 'PROPERTIES':
                     area.spaces.active.context = 'DATA'
 
 
-MILESTONES = {"m1": "Milestone 1: core colours", "m2": "Milestone 2: effects and gradients"}
+MILESTONES = {"m1": "Milestone 1: core colours", "m2": "Milestone 2: effects and gradients",
+              "m3": "Milestone 3: color layers and views"}
 
 
 def folder(name):
@@ -1009,8 +1237,8 @@ def write_readme(sections):
                  "Each file opens with solid shading showing attribute colours. The VertX panel sits in the left tool "
                  "region (the default Panel Location); the files are saved with that region widened. If it shows only "
                  "icons, drag the tool region's right edge to the right.", ""]
-        if m == "m2":
-            lines += [M2_INTRO, ""]
+        if m in ("m2", "m3"):
+            lines += [M2_INTRO if m == "m2" else M3_INTRO, ""]
         for name, text in sections:
             if folder(name) == m:
                 lines += [f"## {name}.blend", "", text, ""]

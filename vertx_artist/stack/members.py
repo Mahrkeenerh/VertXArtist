@@ -13,7 +13,7 @@ import bpy
 from ..core import attrs
 from ..gradients.sync import is_gradient
 
-NAME = "VertX"
+NAME = "VertX Effects"
 
 
 def is_stack(ng):
@@ -101,7 +101,7 @@ def join(ob, ng):
     md = modifier(ob)
     if md is None:
         md = ob.modifiers.new(NAME, 'NODES')
-        ob.modifiers.move(len(ob.modifiers) - 1, 0)
+        ob.modifiers.move(ob.modifiers.find(md.name), 0)  # (the last one may be the pinned view modifier)
     md.node_group = ng
     md.show_in_editmode = ng.vertx_stack.live
 

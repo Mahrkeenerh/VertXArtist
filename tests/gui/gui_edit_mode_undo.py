@@ -1,7 +1,7 @@
 """Real Ctrl+Z in Edit Mode for the effect operators without a mask (Selection Only off: only the stack changes, no
 mesh): add, eye, move and remove are one Ctrl+Z each, and Ctrl+Shift+Z brings each back. A setting changed by hand in
-Edit Mode that Blender records no step for (the VertX modifier's Edit Mode display) is left alone by Ctrl+Z of a mesh
-edit or of Set Color, as without the add-on."""
+Edit Mode that Blender records no step for (the "VertX Effects" modifier's Edit Mode display) is left alone by Ctrl+Z of
+a mesh edit or of Set Color, as without the add-on."""
 import os
 import sys
 
@@ -63,7 +63,7 @@ def scenario():
     # the Edit Mode display switched off by hand: Ctrl+Z of a selection or of Set Color keeps it off
     yield from run_key('F6', "eye: shown again")
     assert effects() == [('SOLID', True)] and display()
-    stack()[0].modifiers["VertX"].show_in_editmode = False
+    stack()[0].modifiers["VertX Effects"].show_in_editmode = False
     bpy.context.view_layer.update()
     yield from wait_settled()
     def click_set():

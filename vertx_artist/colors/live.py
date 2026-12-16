@@ -1,6 +1,7 @@
 """Swatches: refilled from the colour table, edited live through targeted bmesh writes.
 
-Editing a swatch (the picker fires its update callback on every change) recolours exactly the corners of its colour.
+Editing a swatch (the picker fires its update callback on every change) recolours exactly the corners of its colour,
+in the channels each layer's mode says (its tag and view toggle, core/channels.py).
 Their BMLoop references are resolved once per session; a session ends on any change that did not come from its own
 writes, except selection (`table.generation()`: outside colour or topology edits, undo, redo, load, scope or mode
 change), and when a refill cannot pin its slot.
@@ -10,7 +11,7 @@ from collections import namedtuple
 import bmesh
 import bpy
 
-from ..core import attrs, table, undo
+from ..core import attrs, channels, table, undo
 
 _active = None    # (where, key): the panel's Active row colour, and the listed meshes and layers it was seen on
 _top = None       # top(), when _active was last set
@@ -25,8 +26,9 @@ def key_of(sw):
     return table.pack(*attrs.to_u8(sw.color))
 
 
-# One mesh of a session: its loops of the colour, their alphas, and (vertices, faces) to notice topology changes.
-Part = namedtuple("Part", "mesh bm layer loops alphas shape")
+# One mesh of a session: its loops of the colour, the layer's mode, their alphas, and (vertices, faces) to notice
+# topology changes.
+Part = namedtuple("Part", "mesh bm layer mode loops alphas shape")
 
 
 class Session:
@@ -44,7 +46,7 @@ class Session:
                 continue
             bm = bmesh.from_edit_mesh(ob.data)
             self.count += corners.size
-            self.parts.append(Part(ob.data, bm, attrs.loop_layer(bm, scan.layer),
+            self.parts.append(Part(ob.data, bm, attrs.loop_layer(bm, scan.layer), scan.mode,
                                    attrs.resolve_loops(bm, scan.starts, corners),
                                    (scan.rgba[corners, 3] / 255).tolist(), (len(bm.verts), len(bm.faces))))
 
@@ -53,21 +55,25 @@ class Session:
             p.bm.is_valid and (len(p.bm.verts), len(p.bm.faces)) == p.shape for p in self.parts)
 
     def write(self, rgb):
-        """Recolour the session's corners (alpha kept). Returns False if `rgb` is what was written last."""
+        """Recolour the session's corners (RGB layers: alpha kept). Returns False if `rgb` is what was written last."""
         if rgb == self.last:  # the picker reports most changes twice
             return False
-        self.last, self.key = rgb, table.pack(*rgb)
+        self.last = rgb
         r, g, b = (c / 255 for c in rgb)
         for p in self.parts:
-            for loop, a in zip(p.loops, p.alphas):  # whole-value writes: 4x faster than channel by channel
-                loop[p.layer] = (r, g, b, a)
+            if p.mode in ('RGBA', 'RGB'):
+                for loop, a in zip(p.loops, p.alphas):  # whole-value writes: 4x faster than channel by channel
+                    loop[p.layer] = (r, g, b, a)
+            else:
+                attrs.write_loops(p.loops, p.layer, *channels.written(rgb, p.mode))
             bmesh.update_edit_mesh(p.mesh, loop_triangles=False, destructive=False)
+        self.key = table.pack(*channels.result(rgb, self.parts[0].mode if self.parts else 'RGB'))
         return True
 
 
 def on_color(sw, context):
     """Swatch changed by the user (picker drag, hex field, typing)."""
-    global _session
+    global _session, _filling
     if _filling:
         return
     t = table.peek()
@@ -83,12 +89,18 @@ def on_color(sw, context):
             t = table.get()
         s = _session = Session(sw.index, sw.src, t)
     old = s.key
-    if not s.write(attrs.to_u8(sw.color).tolist()):
-        return
-    recolored(old, s.key)
-    table.mark_own(p.mesh.session_uid for p in s.parts)
-    table.mark_dirty()
-    undo.touch("VertX Recolor")  # Blender 5.2 records no undo step for a property edit in Edit Mode
+    rgb = attrs.to_u8(sw.color).tolist()
+    if s.write(rgb):
+        recolored(old, s.key)
+        table.mark_own(p.mesh.session_uid for p in s.parts)
+        table.mark_dirty()
+        undo.touch("VertX Recolor")  # Blender 5.2 records no undo step for a property edit in Edit Mode
+    if s.key != table.pack(*rgb):  # an R, G, B or A layer took part of the colour: show what it shows
+        _filling = True
+        try:
+            sw.color = [c / 255 for c in channels.result(rgb, s.parts[0].mode)]
+        finally:
+            _filling = False
 
 
 def refill(t):

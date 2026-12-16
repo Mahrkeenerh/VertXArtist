@@ -1,7 +1,8 @@
 """Every manual test file (tests/manual/m*/*.blend) opens with its own UI: attribute colours shown, the tool region wide;
 the M1 files in Edit Mode with the colour panel drawing without errors, the M2 files (m2_*) in their README's mode with
 the Properties editor on the Object Data tab and the Effects panel drawing without errors. Also: mixed-corner counts in
-the README = what the operator selects. One screenshot per file."""
+the README = what the operator selects. The M3 files (m3_*) as the M2 files, with the Color Layers panel drawing too. One
+screenshot per file."""
 import importlib.util
 import os
 import sys
@@ -23,13 +24,25 @@ def scenario():
     vx.mod("prefs").get().panel_location = 'TOOLS'
     draws, errors = watch_draws()
     effect_draws, effect_errors = show_effects_panel()
+    panel = vx.mod("ui.layers").VERTX_PT_color_layers
+    layer_draws, layer_errors, draw = [0], [], panel.draw
+
+    def counted(self, context):
+        layer_draws[0] += 1
+        try:
+            draw(self, context)
+        except Exception:
+            layer_errors.append(traceback.format_exc())
+            raise
+    panel.draw = counted
     for name, _ in make.SCENARIOS:
         bpy.ops.wm.open_mainfile(filepath=os.path.join(MANUAL, make.folder(name), name + ".blend"))  # with its UI
         yield from drawn("viewport", f"{name} drawn")
         yield from wait_settled()
-        m2 = name.startswith("m2_")
-        edit = not m2 or name in ("m2_f_selection_masks", "m2_h_tools_with_effects", "m2_i_heavy_effects")
-        draws[0] = effect_draws[0] = 0
+        m2 = name.startswith(("m2_", "m3_"))
+        edit = not m2 or name in ("m2_f_selection_masks", "m2_h_tools_with_effects", "m2_i_heavy_effects",
+                                  "m3_b_channel_tags", "m3_f_mask_channels", "m3_h_two_channels")
+        draws[0] = effect_draws[0] = layer_draws[0] = 0
         if edit:
             yield from drawn()  # (redraws every area)
         area = view3d()
@@ -38,7 +51,7 @@ def scenario():
         assert bpy.context.mode == ('EDIT_MESH' if edit else 'OBJECT'), name
         assert sh.type == 'SOLID' and sh.color_type == ('MATERIAL' if name == "d_bare_mesh" else 'VERTEX'), name
         assert abs(t.width - TOOLS_WIDTH) <= 2, (name, t.width)  # the width harness.LAYOUT was measured at
-        stats = name in ("c_mixed_corners", "m2_f_selection_masks")
+        stats = name in ("c_mixed_corners", "m2_f_selection_masks", "m3_f_mask_channels")
         assert sh.type == 'SOLID' and area.spaces.active.overlay.show_stats == stats, name
         assert (draws[0] > 0 or not edit) and not errors, (name, draws[0], errors[:1])
         if m2:
@@ -47,6 +60,9 @@ def scenario():
             props.tag_redraw()
             yield from wait_until(lambda: effect_draws[0] > 0, f"{name}: the Effects panel drawn")
             assert not effect_errors, (name, effect_errors[:1])
+            if name.startswith("m3_"):
+                yield from wait_until(lambda: layer_draws[0] > 0, f"{name}: the Color Layers panel drawn")
+                assert not layer_errors, (name, layer_errors[:1])
         print(name, "ok:", shot("manual_" + name), flush=True)
         if name == "c_mixed_corners":
             check_mixed()

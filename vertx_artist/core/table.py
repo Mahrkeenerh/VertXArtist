@@ -9,7 +9,8 @@ a full rescan. Colours are exact uint8 RGB packed as
 
 Scope today: every mesh in Edit Mode, each on its own active colour attribute (what solid attribute shading shows and
 native tools edit), whatever its name; meshes whose active attribute is missing or not a byte corner colour are
-skipped. `scope()` is the one place that decides this; Vertex Paint and Object Mode would extend it.
+skipped. `scope()` is the one place that decides this; Vertex Paint and Object Mode would extend it. A layer's mode
+(its channel tag and view toggle, core/channels.py) decides the colour each corner is listed and matched by.
 Layer names the user switched off (stored per file on the Scene, see `hidden_layers()`) stay scanned, for the tools
 that act on the selection, but are left out of the entries: the swatches, Select By Color and the Active row.
 """
@@ -20,7 +21,7 @@ import bmesh
 import bpy
 import numpy as np
 
-from . import attrs, watch
+from . import attrs, channels, watch
 
 QUIET = 0.2    # rescan this long after the last change ...
 FREEZE = 1.0   # ... but not while our own live edit (a picker drag) is this recent
@@ -54,14 +55,14 @@ def unpack(key):
 
 class Scan:
     """One mesh's colours: everything is a per-corner array in loop order."""
-    __slots__ = ("key", "layer", "shape", "starts", "rgba", "packed", "cverts", "sel", "vis")
+    __slots__ = ("key", "layer", "mode", "shape", "starts", "rgba", "packed", "cverts", "sel", "vis")
 
-    def __init__(self, key, layer, shape, starts, rgba, cverts, face_hide):
-        self.key, self.layer = key, layer                      # mesh session_uid; name of the layer scanned
+    def __init__(self, key, layer, mode, shape, starts, rgba, cverts, face_hide):
+        self.key, self.layer, self.mode = key, layer, mode     # mesh session_uid; the layer's name and channels.mode
         self.shape = shape                                     # (vertices, edges, faces) when scanned
         self.starts = starts                                   # first corner of every face
-        self.rgba = rgba                                       # (n, 4) uint8; alpha stays readable
-        self.packed = rgba.view("<u4").ravel() & 0xFFFFFF      # (n,) colour key per corner
+        self.rgba = rgba                                       # (n, 4) uint8 as stored
+        self.packed = channels.shown(rgba, mode).view("<u4").ravel()  # (n,) key of the colour shown per corner
         self.cverts = cverts                                   # (n,) vertex of each corner; None until a vertex mode needs it
         # (n,) corner of a visible face (hiding and revealing are geometry updates: they cost a rescan)
         self.vis = ~np.repeat(face_hide, self.sizes())
@@ -202,7 +203,8 @@ def shape_of(bm):
 def _scan(ob, layer):
     with attrs.snapshot(ob) as me:
         rgba = attrs.colors_u8(me, layer)
-        scan = Scan(ob.data.session_uid, layer, (len(me.vertices), len(me.edges), len(me.polygons)),
+        scan = Scan(ob.data.session_uid, layer, channels.mode(ob.data, layer),
+                    (len(me.vertices), len(me.edges), len(me.polygons)),
                     attrs.starts_of(me), rgba, None if faces_mode() else _cverts(me), _flags(me.polygons, "hide"))
         scan.select(_flags(me.vertices), _flags(me.polygons))
     return scan
@@ -369,11 +371,12 @@ def last_own_write():
 
 def _signature():
     """(what is in scope, select mode): neither has a depsgraph flag of its own. Scope: the active object and its
-    mode, every edited mesh with its layer, the switched-off layer names."""
+    mode, every edited mesh with its layer and the layer's mode (tag and view), the switched-off layer names."""
     ctx = bpy.context
     act = ctx.view_layer.objects.active
     return ((act.session_uid if act else 0, act.mode if act else '',
-             tuple(sorted((k, layer_of(ob) or '') for k, ob in edit_objects().items())), hidden_layers()),
+             tuple(sorted((k, layer_of(ob) or '', channels.mode(ob.data, layer_of(ob) or ''))
+                          for k, ob in edit_objects().items())), hidden_layers()),
             tuple(ctx.tool_settings.mesh_select_mode))
 
 

@@ -12,7 +12,7 @@ its place in the list ("fx<i>.<part>"); every change of that place rebuilds. The
 not: whenever they no longer show what it says (a gradient object deleted, or back after an undo), `stale` tells.
 """
 from ..core.nodes import SRGB_DECODE, SRGB_ENCODE, B, sk, srgb_group
-from . import members
+from . import masks, members
 
 PARTS = {"source": "source", "color": "color", "blend": "mix", "strength": "strength"}  # setting -> its node
 
@@ -75,9 +75,12 @@ def _content(b, i, e, world):
 
 
 def _mask(b, e):
-    """The mask factor: the mask layer's alpha, 0 on a mesh without it."""
+    """The mask factor: the channel of the mask layer its tag says (masks.channel; red, green and blue as displayed),
+    0 on a mesh without it."""
     col, exists = b.named(e.mask, 'FLOAT_COLOR')
-    return b.math('MULTIPLY', _separate(b, col)["Alpha"], exists)
+    ch = masks.channel(e.id_data, e.mask)
+    value = _separate(b, col if ch == 3 else _encode(b, col))[("Red", "Green", "Blue", "Alpha")[ch]]
+    return b.math('MULTIPLY', value, exists)
 
 
 def rebuild(ng):

@@ -32,7 +32,7 @@ Perfect for game engines where RGB stores color and Alpha stores data (roughness
 
 - Separate RGBA into individual channels (R, G, B, A, RGB, RG, RB, GB, RGBA)
 - Paint directly on specific channels
-- Extract and bake alpha layers independently
+- View a channel (alpha too) as grey, fold an old "_alpha" layer into its layer's alpha
 
 ![Gamma Correction](/docu/gamma.png)
 

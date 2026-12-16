@@ -1,8 +1,9 @@
 """Effect masks: where an effect applies. A mask is an ordinary colour layer (byte colour, face corner) of the stack's
-meshes, named by the effect's `mask`; the effect applies by the layer's ALPHA (255: fully, 0: not; stack/build.py reads
-it). A mesh without the layer: not there.
+meshes, named by the effect's `mask`; the effect applies by one channel of the layer (255: fully, 0: not; stack/build.py
+reads it): its ALPHA, or for a layer tagged RGB or R its red, G its green, B its blue (`channel`, core/channels.py). A
+mesh without the layer: not there.
 
-The selection buttons write the alpha of the effect's mask layer from the Edit Mode selection. An effect without a
+The selection buttons write that channel of the effect's mask layer from the Edit Mode selection. An effect without a
 mask first gets a new layer "Mask" ("Mask.001", ...; RGB white) and its `mask_made` set: the add-on deletes that layer
 again with the effect or with Clear, unless the user has since picked a layer by hand (which clears the flag) or a stack
 on those meshes uses it (`in_use`).
@@ -13,7 +14,7 @@ on. The layer is created only on a mesh that gets some corner on, and never made
 import bmesh
 import numpy as np
 
-from ..core import attrs, table
+from ..core import attrs, channels, table
 from . import members
 
 NAME = "Mask"
@@ -46,28 +47,43 @@ def _read(me, name):
     return attrs.colors_u8(me, name) if attr is not None and attrs.usable(attr) else None
 
 
-def _write(ob, name, alpha, old, white=False):
-    """Store (n_corners,) uint8 `alpha` as the mask layer's alpha, only where it changed; `white`: its RGB becomes white
-    too. `old`: the layer's (n_corners, 4) uint8 now, None to create it (RGB white). A new colour attribute becomes the
-    active and render one on a mesh that has none: those are kept."""
+def tag(ng, name):
+    """The channel tag of the layer `name` on the first of the stack's meshes that has it (a tag set in the Color Layers
+    panel is set on every mesh of the stack)."""
+    me = next((ob.data for ob in members.members(ng) if name in ob.data.color_attributes), None)
+    return channels.get(me, name) if me is not None else 'RGBA'
+
+
+def channel(ng, name):
+    """The channel (0-3) the stack's effects read of the mask layer `name`."""
+    return channels.channel(tag(ng, name))
+
+
+def _write(ob, name, values, old, ch=3, white=False):
+    """Store (n_corners,) uint8 `values` in channel `ch` of the mask layer, only where it changed; `white`: the other
+    channels become white too. `old`: the layer's (n_corners, 4) uint8 now, None to create it (white). A new colour
+    attribute becomes the active and render one on a mesh that has none: those are kept."""
     me = ob.data
     keep = me.attributes.active_color_name, me.attributes.default_color_name
     white = white or old is None
+    mask = tuple(white or i == ch for i in range(4))
     if me.is_editmode:
         bm = bmesh.from_edit_mesh(me)
         lay = attrs.loop_layer(bm, name) or bm.loops.layers.color.new(name)  # a new layer is white
-        changed = np.arange(len(alpha)) if white else np.flatnonzero(alpha != old[:, 3])
+        changed = np.arange(len(values)) if white else np.flatnonzero(values != old[:, ch])
         if not changed.size:
             return
         loops = [loop for f in bm.faces for loop in f.loops]  # corner order; cheaper than resolving many indices
-        for v in np.unique(alpha[changed]):  # one group per alpha value: a mask has few
-            group = [loops[i] for i in changed[alpha[changed] == v].tolist()]
-            attrs.write_loops(group, lay, np.array([255, 255, 255, v], np.uint8), (white, white, white, True))
+        for v in np.unique(values[changed]):  # one group per value: a mask has few
+            group = [loops[i] for i in changed[values[changed] == v].tolist()]
+            rgba = np.full(4, 255, np.uint8)
+            rgba[ch] = v
+            attrs.write_loops(group, lay, rgba, mask)
     else:
         if old is None:
             me.color_attributes.new(name, 'BYTE_COLOR', 'CORNER')
-        rgba = np.full((len(alpha), 4), 255, np.uint8) if white else old.copy()
-        rgba[:, 3] = alpha
+        rgba = np.full((len(values), 4), 255, np.uint8) if white else old.copy()
+        rgba[:, ch] = values
         me.color_attributes[name].data.foreach_set("color_srgb", (rgba / 255).astype(np.float32).ravel())
     if old is None:
         me.attributes.active_color_name, me.attributes.default_color_name = keep
@@ -90,9 +106,10 @@ def new_name(ng):
 
 def write(ng, e, mode):
     """Set effect `e`'s mask from the Edit Mode selection: REPLACE (on where selected, off everywhere else, on every
-    mesh of the stack), ADD or SUBTRACT (no mask counts as on everywhere). Only the alpha of the mask layer is
+    mesh of the stack), ADD or SUBTRACT (no mask counts as on everywhere). Only the channel the effect reads is
     written. Returns False, changing nothing, when nothing is selected. The caller rebuilds the stack."""
     name = e.mask or new_name(ng)
+    ch = channel(ng, name)
     reads = []  # (object, corner selection or None, corners, the mask layer now)
     for ob in _meshes(ng):
         with attrs.snapshot(ob) as me:  # one copy of each mesh: everything is read from it
@@ -101,13 +118,13 @@ def write(ng, e, mode):
     if not any(sel is not None and sel.any() for _, sel, *_ in reads):
         return False
     for ob, sel, n, old in reads:
-        before = old[:, 3] if old is not None else np.full(n, 0 if e.mask else 255, np.uint8)
+        before = old[:, ch] if old is not None else np.full(n, 0 if e.mask else 255, np.uint8)
         on = sel if sel is not None else np.zeros(n, bool)
         value = (np.where(on, 255, 0) if mode == 'REPLACE' else np.where(on, 255, before) if mode == 'ADD'
                  else np.where(on, 0, before)).astype(np.uint8)
         if old is None and (not value.any() or name in ob.data.attributes):
             continue  # off everywhere: a mesh without the layer already is (or has another kind of attribute so named)
-        _write(ob, name, value, old)
+        _write(ob, name, value, old, ch)
     if not e.mask:
         set_mask(e, name, made=True)
     return True
@@ -146,18 +163,19 @@ def drop(ng, name, made):
                 bmesh.update_edit_mesh(me, loop_triangles=False, destructive=False)
         elif name in me.attributes:
             me.attributes.remove(me.attributes[name])
+        channels.prune(me)
 
 
 _checked = [None, False]  # (what in_rgb last looked at, its answer): the Effects panel asks on every redraw
 
 
 def in_rgb(ng, name):
-    """The layer `name` holds no mask in its alpha (one alpha value on every corner of the stack's meshes) while its
-    RGB varies: a mask painted in black and white, which the effect cannot read. Read once per change of the meshes
+    """The layer `name` is an RGBA layer (the effects read its alpha) holding no mask in its alpha (one value on every
+    corner of the stack's meshes) while its RGB varies: a mask painted in black and white, which they cannot read. Read once per change of the meshes
     (an edit, undo, a live write of ours) and stops as soon as the answer is known."""
     key = (ng.session_uid, name, table.generation(), table.last_own_write())
     if _checked[0] != key:
-        _checked[:] = key, _in_rgb(ng, name)
+        _checked[:] = key, tag(ng, name) == 'RGBA' and _in_rgb(ng, name)
     return _checked[1]
 
 
@@ -187,4 +205,4 @@ def to_alpha(ng, name):
             continue
         with attrs.snapshot(ob) as me:
             old = attrs.colors_u8(me, name)
-        _write(ob, name, old[:, 0].copy(), old, white=True)
+        _write(ob, name, old[:, 0].copy(), old, white=True)  # (into alpha)

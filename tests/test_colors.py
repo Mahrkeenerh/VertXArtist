@@ -43,13 +43,13 @@ def test_set_color_static_from_panel():
     ob = setup("face")
     s = bpy.context.window_manager.vertx_settings
     s.color = (1.0, 0.0, 0.0)
-    bpy.ops.vertx_artist.set_color('EXEC_DEFAULT', color=(0, 0, 0), alpha=0.5, mask=(True,) * 4)  # last-used: all channels
+    bpy.ops.vertx_artist.set_color('EXEC_DEFAULT', color=(0, 0, 0))  # last-used: black
     before = colours(ob)
     sel = selected_corners(ob, "face")
     bpy.ops.vertx_artist.set_color('EXEC_DEFAULT', use_static=True)
     got = colours(ob)
     assert (got[sel][:, :3] == (255, 0, 0)).all() and (got[~sel] == before[~sel]).all()
-    assert (got[:, 3] == before[:, 3]).all()  # the panel writes RGB only, whatever the operator last used
+    assert (got[:, 3] == before[:, 3]).all()  # an RGBA layer gets RGB only
 
 
 def test_set_color_nothing_selected_cancels():
@@ -587,24 +587,31 @@ def put_colours(ob, rgba):
     bpy.context.view_layer.update()
 
 
-def test_set_color_every_mask_in_every_select_mode():
-    """The file is loaded once per select mode; between masks its colours are written back (checked)."""
-    val = np.array([51, 128, 230, 102], np.uint8)
+# Channel tag -> {channel: value written} for Set Color with VAL, written out by hand (an 'A' layer takes the colour's
+# brightest channel, as v3.5.3 did)
+VAL = (51, 128, 230)
+TAG_WRITES = {'RGBA': {0: 51, 1: 128, 2: 230}, 'RGB': {0: 51, 1: 128, 2: 230}, 'R': {0: 51}, 'G': {1: 128},
+              'B': {2: 230}, 'A': {3: 230}}
+
+
+def test_set_color_writes_the_tags_channels_in_every_select_mode():
+    """The layer's channel tag alone says what Set Color writes. The file is loaded once per select mode; between tags
+    its colours are written back (checked)."""
+    channels = vx.mod("core.channels")
     for mode in ("vert", "edge", "face"):
         ob = setup(mode)
         before = colours(ob)
         kind = "face" if mode == "face" else "vert"
         sel = selected_corners(ob, kind)
-        for mask in itertools.product((False, True), repeat=4):
-            r = ops_set_color(color=tuple(val[:3] / 255), alpha=val[3] / 255, mask=mask)
+        for tag, writes in TAG_WRITES.items():
+            channels.put(ob.data, LAYER, tag=tag)
+            assert ops_set_color(color=tuple(v / 255 for v in VAL)) == {'FINISHED'}
             want = before.copy()
-            for c in range(4):
-                if mask[c]:
-                    want[sel, c] = val[c]
-            assert (colours(ob) == want).all(), (mode, mask)
-            assert ('CANCELLED' in r) == (not any(mask))
+            for c, v in writes.items():
+                want[sel, c] = v
+            assert (colours(ob) == want).all(), (mode, tag)
             put_colours(ob, before)
-            assert (colours(ob) == before).all() and (selected_corners(ob, kind) == sel).all(), ("restore", mode, mask)
+            assert (colours(ob) == before).all() and (selected_corners(ob, kind) == sel).all(), ("restore", mode, tag)
 
 
 def test_redo_panels_show_named_settings_only():

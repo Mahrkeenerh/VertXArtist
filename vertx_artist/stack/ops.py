@@ -8,6 +8,7 @@ import bpy
 from ..core import table, undo
 from ..gradients import objects
 from ..gradients.sync import is_gradient
+from ..layers import views
 from . import build, masks, members, region
 from .model import KINDS
 
@@ -82,7 +83,7 @@ class VERTX_OT_stack_create(bpy.types.Operator):
 class VERTX_OT_stack_remove(bpy.types.Operator):
     bl_idname = "vertx_artist.stack_remove"
     bl_label = "Remove Effects"
-    bl_description = ("Remove the Effects of this collection: the VertX modifier from every mesh, the gradient "
+    bl_description = ("Remove the Effects of this collection: the VertX Effects modifier from every mesh, the gradient "
                       "objects, the mask layers made from selections. The meshes keep their colors as stored")
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -166,7 +167,10 @@ class VERTX_OT_base_show(bpy.types.Operator):
 
     def execute(self, context):
         undo.flush()
-        context.active_object.data.color_attributes.active_color_name = context_stack(context).vertx_stack.base
+        ob = context.active_object
+        ob.data.color_attributes.active_color_name = context_stack(context).vertx_stack.base
+        ob.data.update_tag()  # (a name set from Python sends no depsgraph update: the viewport would not follow)
+        views.sync_mesh(ob.data)
         return {'FINISHED'}
 
 

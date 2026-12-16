@@ -96,7 +96,7 @@ def draw_gradient(layout, ob):
 
 
 def draw_mask(layout, context, ng, e):
-    """Where the effect applies: the mask layer field (its alpha is read), an error line when no mesh has that layer,
+    """Where the effect applies: the mask layer field (read by its tag: alpha, or the tag's first channel), an error line when no mesh has that layer,
     a warning when it holds its mask in RGB instead (with the fix, unless the stack uses the layer's colours); on the
     same row the buttons that set it from the selection (Edit Mode on the stack's meshes, so not shown while a
     gradient's path is edited) and Clear."""
@@ -127,7 +127,7 @@ def draw_settings(layout, context, ng, e):
     if e.kind == 'LAYER':
         box.prop(e, "source", text="Layer")
     elif e.kind == 'SOLID':
-        box.prop(e, "color")
+        box.row().prop(e, "color")
     elif not e.gone():
         draw_gradient(box, e.gradient)
     else:
@@ -146,7 +146,7 @@ def draw_base_warning(layout, ob, base):
     elif shown != base:
         row = layout.row()
         row.alert = True
-        row.label(text=f'Showing "{shown}"' if shown else "Showing no layer", icon='ERROR')
+        row.label(text=f'Viewing "{shown}": effects not shown' if shown else "No active layer: effects not shown", icon='ERROR')
         row.operator("vertx_artist.base_show", text="Show Base")
 
 

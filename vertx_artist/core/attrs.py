@@ -109,3 +109,25 @@ def write_loops(loops, lay, rgba, mask=(True, True, True, True)):
         c = loop[lay]
         for i, v in zip(idx, vals):
             c[i] = v
+
+
+def write_all(ob, name, rgba):
+    """Write the colour layer `name` on every corner: (4,) uint8 one value, or (n_corners, 4) uint8 in corner order. Any
+    mode; the mesh is updated."""
+    me = ob.data
+    rgba = np.asarray(rgba, np.uint8)
+    if me.is_editmode:
+        bm = bmesh.from_edit_mesh(me)
+        write_loops([loop for f in bm.faces for loop in f.loops], loop_layer(bm, name), rgba)
+        bmesh.update_edit_mesh(me, loop_triangles=False, destructive=False)
+        return
+    if rgba.ndim == 1:
+        rgba = np.tile(rgba, (len(me.loops), 1))
+    me.color_attributes[name].data.foreach_set("color_srgb", (rgba / 255).astype(np.float32).ravel())
+    me.update()
+
+
+def read_all(ob, name):
+    """(n_corners, 4) uint8 of the colour layer `name`, in any mode."""
+    with snapshot(ob) as me:
+        return colors_u8(me, name)

@@ -561,6 +561,15 @@ def test_show_base_makes_the_base_layer_the_active_one():
     assert bpy.ops.vertx_artist.stack_create() == {'FINISHED'}
     base = members.stack_of(ob).vertx_stack.base
     other = next(n for n in ("Base", "Other") if n != base)
-    ob.data.color_attributes.active_color_name = other
-    assert bpy.ops.vertx_artist.base_show() == {'FINISHED'}
-    assert ob.data.color_attributes.active_color_name == base
+
+    def shown():  # the evaluated mesh's active layer: what the viewport draws
+        return ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.color_attributes.active_color_name
+    for mode in ('OBJECT', 'EDIT'):
+        bpy.ops.object.mode_set(mode=mode)
+        ob.data.color_attributes.active_color_name = other
+        ob.data.update_tag()  # (as a click in the layer list)
+        assert shown() == other
+        assert bpy.ops.vertx_artist.base_show() == {'FINISHED'}
+        assert ob.data.color_attributes.active_color_name == base
+        assert shown() == base, mode  # the viewport follows (a name set from Python alone is not evaluated)
+    bpy.ops.object.mode_set(mode='OBJECT')
