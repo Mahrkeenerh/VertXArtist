@@ -4,16 +4,16 @@ import time
 import bpy
 from bpy.app.handlers import persistent
 
-EVENTS = ("depsgraph_update_post", "undo_pre", "undo_post", "redo_post", "load_post", "save_pre")
+EVENTS = ("depsgraph_update_post", "undo_pre", "undo_post", "redo_pre", "redo_post", "load_post", "save_pre")
 _subs = {e: [] for e in EVENTS}
 _hooks = {}
 _registered = False
 
 
-def subscribe(event, fn):
-    """Call fn(*handler_args) on event. Adding the same fn twice is a no-op."""
+def subscribe(event, fn, first=False):
+    """Call fn(*handler_args) on event; `first`: before the subscribers so far. Adding the same fn twice is a no-op."""
     if fn not in _subs[event]:
-        _subs[event].append(fn)
+        _subs[event].insert(0 if first else len(_subs[event]), fn)
 
 
 def unsubscribe(event, fn):

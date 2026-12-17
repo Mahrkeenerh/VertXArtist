@@ -3,7 +3,8 @@ the M1 files in Edit Mode with the colour panel drawing without errors, the M2 f
 the Properties editor on the Object Data tab and the Effects panel drawing without errors. Also: mixed-corner counts in
 the README = what the operator selects. The M3 and M4 files (m3_*, m4_*) as the M2 files, with the Color Layers panel
 drawing too. The M5 files (m5_*) hold palettes (no other file does), drawn without errors, in Edit Mode or Object Mode;
-m5_c as the M4 gradient file. One screenshot per file."""
+m5_c as the M4 gradient file. The M6 files (m6_*): m6_b in Edit Mode, the others in Object Mode; the README numbers
+of m6_a = what Clean Up and Flatten leave. One screenshot per file."""
 import importlib.util
 import os
 import sys
@@ -41,7 +42,8 @@ def scenario():
         yield from drawn("viewport", f"{name} drawn")
         yield from wait_settled()
         m2 = name.startswith(("m2_", "m3_", "m4_")) or name == "m5_c_gradient_stops"
-        edit = (not m2 and name not in ("m5_b_object_mode", "m5_e_two_scenes")) or name in (
+        edit = (not m2 and name not in ("m5_b_object_mode", "m5_e_two_scenes", "m6_a_presets", "m6_c_color_space",
+                                         "m6_d_channels_and_meshes")) or name in (
             "m2_f_selection_masks", "m2_h_tools_with_effects", "m2_i_heavy_effects", "m3_b_channel_tags",
             "m3_f_mask_channels", "m3_h_two_channels", "m4_f_gradient_set_color", "m5_c_gradient_stops")
         draws[0] = effect_draws[0] = layer_draws[0] = 0
@@ -79,6 +81,29 @@ def scenario():
         if name == "e_wrong_types":
             check_wrong_types()
             yield from wait_settled()
+        if name == "m6_a_presets":
+            check_presets()
+            yield from wait_settled()
+
+
+def check_presets():
+    """README numbers of m6_a_presets = the colours Clean Up and Flatten leave."""
+    import re
+    text = open(os.path.join(MANUAL, "m6", "README.md")).read().split("## m6_a_presets")[1].split("## m6_b")[0]
+    before = int(re.search(r"(\d+) distinct colours", text).group(1))
+    clean = int(re.search(r"Clean Up: Object Colors shows (\d+) colours", text).group(1))
+    flat = int(re.search(r"Flatten: (\d+) colours", text).group(1))
+    table = vx.mod("core.table")
+    ob = bpy.data.objects["Walls"]
+    base = vx.read_u8(ob, "Color")
+    n = lambda: len(np.unique(vx.read_u8(ob, "Color")[:, :3], axis=0))
+    assert n() == before
+    for op, want in ((bpy.ops.vertx_artist.reduce_clean_up, clean), (bpy.ops.vertx_artist.reduce_flatten, flat)):
+        op()
+        assert n() == want, (op, n(), want)
+        vx.mod("core.attrs").write_all(ob, "Color", base)
+        table.mark_dirty(invalidate=True)
+    print("m6_a_presets: README numbers match Clean Up and Flatten", flush=True)
 
 
 def check_families():

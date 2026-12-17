@@ -63,6 +63,7 @@ def scenario():
     yield from setup_panel()
     rgb = [tuple(round(c * 255) for c in s.color) for s in vx.shown_swatches()]
     yield from merge_and_drag(swatch_xy(len(rgb) - 1), rgb[-1], rgb[0])
+    vx.mod("prefs").get().list_threshold = 40  # a list box of 10 rows (15 no longer fit 900 px below Reduce Colors)
     many_colours(80)
     yield from wait_settled()
     rgb = [tuple(round(c * 255) for c in s.color) for s in vx.shown_swatches()]

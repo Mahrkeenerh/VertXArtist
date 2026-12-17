@@ -54,7 +54,7 @@ def test_enable_disable_cycles():
         bpy.context.view_layer.update()
         table.get()
         s = state()
-        assert len(s["handlers"]) == 6 and s["wm"] == ["vertx_swatches", "vertx_settings"] and len(s["props"]) == 4, s
+        assert len(s["handlers"]) == 7 and s["wm"] == ["vertx_swatches", "vertx_settings"] and len(s["props"]) == 4, s
         if location == 'TOOLS':  # the tool region's draw function, no sidebar panels
             assert s["tool_region"] == ["draw_tools"] and s["classes"] == list(ALWAYS), s
         else:
@@ -66,6 +66,21 @@ def test_enable_disable_cycles():
         s = state()
         assert s == dict(handlers=[], timers=[], wm=[], props=[], idprops=[], tool_region=[], classes=[]), s
         assert addon_utils.enable(PKG, default_set=False) is not None
-    assert len(state()["handlers"]) == 6, state()
+    assert len(state()["handlers"]) == 7, state()
     vx.mod("core.table").get()  # works again after the cycles
     assert len([s for s in vx.shown_swatches()]) == 7
+
+
+def test_disabling_ends_a_preview():
+    """A Reduce Colors Preview left on would stay on the model with no button to turn it off."""
+    bpy.ops.wm.open_mainfile(filepath=vx.ROOT + "/docu/crocodile_demo.blend", load_ui=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    vx.activate(bpy.data.objects["Crocodile Ce 6/8"])
+    vx.mod("core.table").get()
+    assert bpy.ops.vertx_artist.reduce_preview(mode='CLUSTER') == {'FINISHED'}
+    name = vx.mod("reduce.preview").NAME
+    assert any(md.name == name for ob in bpy.data.objects for md in ob.modifiers)
+    addon_utils.disable(PKG, default_set=False)
+    assert not any(md.name == name for ob in bpy.data.objects for md in ob.modifiers)
+    assert name not in bpy.data.node_groups
+    assert addon_utils.enable(PKG, default_set=False) is not None

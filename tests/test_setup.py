@@ -119,9 +119,9 @@ def test_panel_location_preference_switches_live():
     funcs = lambda: getattr(tools.draw, "_draw_funcs", [])
     assert p.panel_location == 'TOOLS' and ui.draw_tools in funcs()  # v3.5.3 default
     sidebar = lambda: [c.is_registered for c in ui.SIDEBAR]
-    assert sidebar() == [False] * 5 and ui.VERTX_PT_preferences.is_registered  # no empty sidebar tab
+    assert sidebar() == [False] * 6 and ui.VERTX_PT_preferences.is_registered  # no empty sidebar tab
     p.panel_location = 'NPANEL'
-    assert ui.draw_tools not in funcs() and sidebar() == [True] * 5
+    assert ui.draw_tools not in funcs() and sidebar() == [True] * 6
     p.panel_location = 'TOOLS'
-    assert funcs().count(ui.draw_tools) == 1 and sidebar() == [False] * 5
+    assert funcs().count(ui.draw_tools) == 1 and sidebar() == [False] * 6
     assert p.object_color_columns == 4 and p.bl_rna.properties["object_color_columns"].hard_min == 2

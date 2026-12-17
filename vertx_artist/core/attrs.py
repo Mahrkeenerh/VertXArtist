@@ -22,6 +22,14 @@ def is_path(me):
     return "vx_stop" in me.attributes
 
 
+SPACE = "vx_color_space"  # on the Color Space's collection and meshes (reduce/view.py)
+
+
+def is_space(me):
+    """A mesh of the Color Space (reduce/view.py): never in the tools' scope, also while its dots are in Edit Mode."""
+    return SPACE in me
+
+
 def usable(attr):
     """The add-on works on byte colours per face corner only."""
     return attr.data_type == 'BYTE_COLOR' and attr.domain == 'CORNER'

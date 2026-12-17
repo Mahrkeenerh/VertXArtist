@@ -114,6 +114,18 @@ def written(rgb, mode):
     return rgba, (*(i in keep for i in range(3)), False)
 
 
+def written_rows(rgb, mode):
+    """`written` for many colours at once: (n, 3) uint8 -> ((n, 4) uint8, channel mask)."""
+    out = np.zeros((len(rgb), 4), np.uint8)
+    if mode[0] == '=':
+        c = INDEX[mode[1]]
+        out[:, c] = rgb.max(1)
+        return out, tuple(i == c for i in range(4))
+    keep = _rgb(mode)
+    out[:, keep] = rgb[:, keep]
+    return out, (*(i in keep for i in range(3)), False)
+
+
 def result(rgb, mode):
     """The colour (3 ints) a corner of a layer in this mode shows once `rgb` is written into it."""
     return tuple(shown(written(rgb, mode)[0][None], mode)[0, :3].tolist())

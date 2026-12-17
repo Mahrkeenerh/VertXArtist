@@ -25,13 +25,14 @@ def wheel(kind, x, y, times):
 def scenario():
     yield from setup_panel()
     table, ui = vx.mod("core.table"), vx.mod("ui")
+    vx.mod("prefs").get().list_threshold = 40  # a list box of 10 rows (15 no longer fit 900 px below Reduce Colors)
     many_colours(N)
     yield from wait_settled()
     yield from drawn()
     draws, errors = watch_draws()
     sws = [s for s in vx.shown_swatches()]
     rows = ui.list_rows(bpy.context.window_manager.vertx_swatches)
-    assert len(sws) == N > vx.mod("prefs").get().list_threshold and rows == 15  # 60 colours / 4 columns
+    assert len(sws) == N > vx.mod("prefs").get().list_threshold and rows == 10  # 40 colours / 4 columns
     rgb = [tuple(round(c * 255) for c in s.color) for s in sws]
     r = region(view3d(), 'TOOLS' if LOCATION == 'TOOLS' else 'UI')
     move(700, 400)
@@ -40,7 +41,7 @@ def scenario():
     first, row3, last = find_swatch(rgb[1], img), find_swatch(rgb[9], img), find_swatch(rgb[-1], img)
     assert first and row3 and not last, (first, row3, last)
     assert find_swatch(rgb[4 * (rows - 1) + 1], img) and find_swatch(rgb[4 * rows + 1], img) is None, \
-        "the list box is not 15 rows tall"
+        "the list box is not 10 rows tall"
     shot("list_start")
 
     # --- wheel: scrolls the list only
@@ -67,7 +68,7 @@ def scenario():
     img = yield from fresh_screen()
     shot("list_shrunk")
     assert find_swatch(rgb[1], img) and find_swatch(rgb[4 * (rows - 1) + 1], img) is None, "the handle did not shrink it"
-    assert find_swatch(rgb[4 * (rows - 4) + 1], img) is None and find_swatch(rgb[4 * 8 + 1], img)  # about 10 rows
+    assert find_swatch(rgb[4 * (rows - 4) + 1], img) is None and find_swatch(rgb[4 * (rows - 7) + 1], img)  # 5 rows less
     last = max(k for k in range(rows) if find_swatch(rgb[4 * k + 1], img))
     moved = (grip[0], find_swatch(rgb[4 * last + 1], img)[1] - 13)
     yield from drag([moved, (grip[0], moved[1] - 50), grip, (grip[0], grip[1] - 1)])

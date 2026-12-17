@@ -1569,6 +1569,376 @@ def m5_e_two_scenes():
    Save under another name and open that file again: "Warm" is still there."""
 
 
+M6_INTRO = ("Reduce Colors sits in the VertX panel between HSV Adjust and Adjust Object Colors (Edit Mode and Object "
+            "Mode; in the sidebar it is a panel of its own, folded by its header). In the tool region its title folds "
+            "the whole box (a triangle, as Manual's): folded at first, and kept as you leave it across files and "
+            "sessions (a preference, not listed with the others). Clean Up, Flatten and Auto (one row) act at once, each one "
+            "Ctrl+Z; their redo panel (bottom left) has their setting (Clean Up: Distance; the others: Colors, "
+            "filled in with the number found; 0 finds it again). They act on the selection in Edit Mode (with nothing selected: the whole meshes), the whole of "
+            "every selected mesh in Object Mode, all meshes grouped together; alpha, and the channels a layer's tag "
+            "leaves out, are never written. A group always gets one of its own existing colours (the one nearest the "
+            "group's usage-weighted average): no new colours appear. The status bar reports \"before -> after colors\". "
+            "Clean Up's Distance starts from 0.02 on every click. Flatten ignores shading on coloured surfaces; "
+            "black, grey and white parts stay apart (they keep their brightness). "
+            "Manual (folded) holds, top to bottom: the RGB / HSV switch; Separate Greys with its Limit (colours "
+            "with at most that saturation are greys; off: greys are treated like every other colour); a compression slider per axis (it moves the colours, never the greys, together "
+            "along that axis, towards the Midpoint beside it: part of the way leaves a narrow band, 100 % one value); "
+            "Apply (once a slider is moved: writes the colours where the sliders moved them) with its Preview; a row for "
+            "the Colors and one for the Greys (a tick: off leaves that set as it is; Auto, or a typed number; "
+            "\"before -> after\"); Cluster (writes the groups: colours and greys grouped apart, greys by brightness "
+            "alone) with its Preview; Show Color Space with Show Groups and the viewport button. The sliders change "
+            "only the Color Space, the readouts and the previews; the mesh changes on Apply, Cluster or a preset. A "
+            "Preview shows on the selected objects what its button would write, live, without writing (Object Mode "
+            "only; one at a time: turning one on turns the other off). In Edit Mode, with the Color Space shown, its "
+            "points can be selected in the viewport that shows it, with Blender's own tools, and Set Color gives "
+            "their colours one colour (m6_e). If you switch the Panel Location to the "
+            "sidebar, narrow the widened tool region again (drag its edge), or it takes a large part of the viewport.")
+SHADES = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]  # values of a wall's shades: 25 bytes and more apart
+WALLS = [("red", 0.0), ("yellow", 0.14), ("green", 0.33), ("blue", 0.62)]
+ACCENT = rgb(255, 0, 200)
+
+
+def hsv_bytes(h, s, v):
+    return tuple(byte(x) for x in colorsys.hsv_to_rgb(h, s, v))
+
+
+def walls_mesh(name, seed=6, nx=40, ny=24):
+    """Four walls side by side, each in 8 shades of one hue (saturation 0.8), 40 % of the faces off their shade by
+    one byte per channel (float noise), and a 3-face accent. -> (object, base shades per wall, accent faces)."""
+    rng = np.random.default_rng(seed)
+    ob = grid(name, nx, ny, size=4.0)
+    base = {w: [hsv_bytes(h, 0.8, v) for v in SHADES] for w, h in WALLS}
+    faces = []
+    for i in range(nx * ny):
+        w = WALLS[(i % nx) * len(WALLS) // nx][0]
+        c = np.array(base[w][rng.integers(len(SHADES))])
+        if rng.random() < 0.4:
+            c = np.clip(c + rng.integers(-1, 2, 3), 0, 255)
+        faces.append((*c.tolist(), 255))
+    accent = [nx * (ny // 2) + nx // 3 + k for k in range(3)]
+    for f in accent:
+        faces[f] = ACCENT
+    paint(ob, "Color", per_face(ob, faces))
+    return ob, base, accent
+
+
+def in_models(*obs):
+    """Move objects into a collection "Models": Local Collections (the Color Space's viewport button) cannot hide
+    objects right in the Scene Collection."""
+    c = collection("Models")
+    for ob in obs:
+        bpy.context.scene.collection.objects.unlink(ob)
+        c.objects.link(ob)
+
+
+def reduce_defaults():
+    addon()
+    s = bpy.context.scene.vertx_reduce
+    for p in s.bl_rna.properties.keys():
+        if p not in ("rna_type", "name"):
+            s.property_unset(p)
+
+
+def manual_sets(obs, **settings):
+    """((colours, after), (greys, after)) Manual's readouts show for these meshes under the settings given (the rest
+    at their defaults); from the add-on itself, like `found`."""
+    model = addon().mod("reduce.model")
+    rgb = np.concatenate([np.round(read_rgba(ob)[:, :3]) for ob in obs]).astype(np.uint32)
+    keys, counts = np.unique(rgb[:, 0] | rgb[:, 1] << 8 | rgb[:, 2] << 16, return_counts=True)
+    s = bpy.context.scene.vertx_reduce
+    for k, v in settings.items():
+        setattr(s, k, v)
+    sets = model.manual(keys, counts, s).sets
+    reduce_defaults()
+    return sets
+
+
+def found(obs, comp, count=None, greys=False):
+    """How many colours the add-on's grouping leaves for these meshes' colours ((0, 0, 1) + greys: Flatten,
+    (0, 0, 0): Auto; HSV). The grouping is a judgement, not a rule a reference could restate: these numbers come
+    from the add-on itself (tests/test_reduce.py checks the grouping on synthetic sets)."""
+    model = addon().mod("reduce.model")
+    rgb = np.concatenate([np.round(read_rgba(ob)[:, :3]) for ob in obs]).astype(np.uint32)
+    keys, counts = np.unique(rgb[:, 0] | rgb[:, 1] << 8 | rgb[:, 2] << 16, return_counts=True)
+    return model.grouped(keys, counts, 'HSV', comp, count, greys)[1]
+
+
+def read_rgba(ob, layer="Color"):
+    a = np.empty(len(ob.data.loops) * 4, np.float32)
+    ob.data.color_attributes[layer].data.foreach_get("color_srgb", a)
+    return a.reshape(-1, 4) * 255
+
+
+def distinct_count(ob, layer="Color"):
+    me = ob.data
+    a = np.empty(len(me.loops) * 4, np.float32)
+    me.color_attributes[layer].data.foreach_get("color_srgb", a)
+    return len(np.unique(np.round(a.reshape(-1, 4)[:, :3] * 255), axis=0))
+
+
+def m6_a_presets():
+    reduce_defaults()
+    ob, base, _ = walls_mesh("Walls")
+    in_models(ob)
+    n = distinct_count(ob)
+    flat, auto = found([ob], (0, 0, 1), greys=True), found([ob], (0, 0, 0))
+    finish_object_mode(ob)
+    shades = ", ".join(f"{w} {base[w][0]} .. {base[w][-1]}" for w, _ in WALLS)
+    return f"""The three presets in Object Mode. "Walls": four walls, each in 8 shades of one hue (baked shading):
+{shades}; 40 % of the faces one byte off their shade per channel (float noise), and a 3-face magenta accent {ACCENT[:3]} in the
+middle. {n} distinct colours. Object Mode, Walls selected. The objects are in a collection "Models".
+1. The Reduce Colors box sits between HSV Adjust and Adjust Object Colors, folded to its title line ("Reduce
+   Colors" with a triangle) the first time. Click the title: Clean Up, Flatten and Auto in one row, then "Manual"
+   folded. Hover each button: the tooltips speak of "every selected object". Open another file (or start Blender
+   again): the box is still open. (Folded again, it stays folded the same way.)
+2. Clean Up: Object Colors shows {4 * len(SHADES) + 1} colours, exactly the 32 shades and the accent (the noisy
+   variants joined their shade); the status bar says "{n} -> {4 * len(SHADES) + 1} colors". The redo panel: Distance
+   0.020. Set it to 0.000: back to {n} colours (nothing merges); 0.2: fewer (neighbouring shades merge too). Ctrl+Z:
+   {n} again.
+3. Flatten: {flat} colours, one per wall plus the accent; each wall's colour is one of its own shades (a middle
+   one), not an average. Redo panel: Colors {flat}, the number found (0 finds it again). Type 2: two colours (walls merge). Ctrl+Z.
+4. Auto: {auto} colours: each wall keeps a dark and a light shade (shading kept, coarser), the accent kept; the redo
+   panel says Colors {auto}. Type 5 in Colors: one colour per wall and the accent. Ctrl+Z.
+5. Each was one Ctrl+Z (Edit > Undo History: one entry each)."""
+
+
+def m6_b_edit_mode():
+    reduce_defaults()
+    ob, base, accent = walls_mesh("Walls", seed=7)
+    in_models(ob)
+    n = distinct_count(ob)
+    finish(ob)
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bm = bmesh.from_edit_mesh(ob.data)
+    nx = 40
+    left = 0
+    for f in bm.faces:
+        f.select = f.index % nx < nx // 2  # the red and yellow walls
+        left += f.select
+    bmesh.update_edit_mesh(ob.data)
+    return f"""Edit Mode acts on the selection. "Walls" as in m6_a ({n} distinct colours). Edit Mode, face select, the
+red and yellow walls selected ({left} faces; on screen the far half).
+1. Unfold Manual: the Colors row's "N -> M" counts the selected faces' colours only (the Greys row: "0 -> 0").
+2. Flatten: the red and the yellow wall become one colour each (the magenta accent, inside the yellow wall,
+   stays: a group of its own); green and blue stay as they were.
+   Ctrl+Z: back, still in Edit Mode, the selection kept.
+3. Deselect all (Alt+A): with nothing selected Reduce Colors works on the whole mesh: the rows count all its colours.
+   Clean Up: all four walls are cleaned. Ctrl+Z.
+4. Select all (A), Clean Up, Ctrl+Z, Ctrl+Shift+Z, Ctrl+Z: each one step."""
+
+
+def shaded_big(name, n=280, seed=2):
+    """n x n faces in five hues, saturation 0.55-0.85 and value 0.1-1 at random: some 42,000 distinct colours."""
+    rng = np.random.default_rng(seed)
+    ob = grid(name, n, n, size=3.0)
+    hue = rng.choice([0.0, 0.14, 0.33, 0.6, 0.8], n * n)
+    f = np.array([colorsys.hsv_to_rgb(h, s, v) for h, s, v in
+                  zip(hue, rng.uniform(0.55, 0.85, n * n), rng.uniform(0.1, 1.0, n * n))])
+    rgba = np.c_[(np.float32(f) * np.float32(255) + np.float32(0.5)).astype(np.uint8), np.full(n * n, 255)]
+    paint(ob, "Color", per_face(ob, rgba))
+    return ob
+
+
+def m6_c_color_space():
+    reduce_defaults()
+    ob = shaded_big("Shaded")
+    in_models(ob)
+    n = distinct_count(ob)
+    (nc, auto), (ng, greys) = manual_sets([ob])
+    v100 = manual_sets([ob], value=100)[0][1]
+    finish_object_mode(ob)
+    return f"""Manual and the Color Space on many colours. "Shaded": {len(ob.data.polygons):,} faces in five hues
+(red, yellow, green, blue, purple), saturation 0.55-0.85 and value 0.1-1 at random: {n:,} distinct colours, no greys.
+Object Mode, Shaded selected.
+1. Unfold Manual: RGB / HSV (HSV on), Separate Greys on with Limit 15 %, Hue / Saturation / Value at 0 %, Apply greyed out with Preview
+   beside it, the rows "[x] Colors  Auto  8  {nc:,} -> {auto}" and "[x] Greys  Auto  4  {ng} -> {greys}" (the numbers 8
+   and 4 dimmed while Auto is on), Cluster with Preview, Show Color Space with two small buttons (Show Groups, on, and
+   the viewport button, greyed). The rows line up in columns. Hover the sliders and buttons: the tooltips say what
+   happens to the model.
+2. Show Color Space: the button turns blue; the status bar says the button next to it shows the space in that
+   viewport; the Outliner shows a collection "Color Space" (three objects: the dots, their colours and the groups)
+   with its eye closed; the viewport shows nothing new.
+3. Split the viewport (View > Area > Vertical Split). In the new viewport's panel click the viewport button (the last
+   one): that viewport shows only the dots, in flat shading with their true colours, in an HSV cylinder (two rims and
+   the axis) with a thin inner cylinder (the Grey Limit: radius 15 %, no dots inside it here): five walls of tiny dots
+   (hue around, saturation outwards, value upwards). The new viewport's panel covers part of it: hide it (T, or N for
+   the sidebar) and press Home. The other viewport is unchanged. Orbit, zoom: all native. Each group's colour is
+   marked at its own dot ({auto} of them) by a small double pyramid in that plain colour, drawn over the dots; thin
+   black lines run to it (a few hundred, not every dot).
+4. Show Groups (the button between Show Color Space and the viewport button): the marks and lines disappear, the
+   outlines stay; click it again: back. Ctrl+Z undoes the click. It is kept with the file.
+5. Set Value to 50 %: the two rims move halfway towards the middle (Value's Midpoint, 50 %), the dots with them, always
+   between the rims. Then 100 % (Ctrl+drag, or click the slider and type 100: a plain drag rarely ends exactly on 100):
+   while dragging, the dots move to one height, live, and the rims become one circle there; the
+   Colors row says "-> {v100}" (one per hue). Drag the Midpoint beside it, at 100 % and at 80 %: the flat layer, or the
+   narrow band, of dots moves up and down. At 100 % the flat layer of dots moves up and down, live (0 %: at the bottom, black; 100 %: at the top).
+   The mesh does not change. Ctrl+Z: one step per drag, the dots and rims follow. Set the Midpoint back to 50 %.
+6. Saturation at 100 %: all dots go to the axis (its Midpoint 0 %); its Midpoint at 100 %: all to the cylinder's wall;
+   Saturation at 50 % with its Midpoint at 60 %: a hollow cylinder, an outer and an inner wall, the dots between them;
+   the inner cylinder never moves. Saturation back to 0 %. Hue: the cylinder closes like a fan from the emptiest hues;
+   at 100 % every dot lies on one line from the axis (each rim a point), at the angle of its Midpoint: the most used hue
+   until you drag it (right-click > Reset to Default Value: that hue again). Hue back to 0 %.
+7. Limit (beside Separate Greys) at 40 %: the inner cylinder widens, live; the rows stay as they were (Shaded has no colour below 55 %
+   saturation: no greys; the real trains below have them). Limit at 0 %: the inner outline shrinks onto the
+   axis. Back to 15 %. Separate Greys off: no inner outline, Limit and the Greys row greyed. On again.
+8. With Value at 100 %, click the Preview beside Apply (watch the first viewport, solid shading with attribute colours):
+   Shaded shows every face at one brightness, hue and saturation kept; drag Value's Midpoint: the mesh brightens and
+   darkens live. Apply: written (Object Colors still long but all at one value), the Preview is off; the dots follow.
+   Ctrl+Z (once): the colours back, the Preview on again. Click it: off.
+9. Set Value back to 0 %. Colors: Auto off, type 5: the row says "-> 5". Cluster: the mesh shows 5 colours, the ones
+   the marks show; the Color Space now shows 5 dots. Ctrl+Z: all colours and dots back. Untick Colors: Cluster changes
+   nothing on Shaded (no greys either). Tick it again.
+10. Switch to RGB: the dots rebuild in a cube (its 12 edges) with a thin cone from the black corner to six points
+   around the white one (the Grey Limit); the sliders are Red / Green / Blue at 0 % (each space keeps its own), each
+   with a Midpoint of 50 %. Red at 100 %: the cube goes flat along red with the dots; the cone stays. Red back to 0 %. Switch back to
+   HSV: Hue / Saturation / Value as you left them.
+11. Click an empty spot (nothing selected): the dots stay (the last colours); the rows show "-" and Cluster and the
+   presets are greyed out. Select Shaded again.
+12. Save the file under another name, open it: the Color Space is still there (the second viewport shows it), and the
+   sliders move it. (Its earlier shading and view are not kept with the file.)
+13. Show Color Space again (blue -> off): the collection is gone and the second viewport shows the scene again, in
+   Blender's default solid shading (Studio, Material: after the reopen it no longer knows its earlier shading).
+   Ctrl+Z: the Color Space is back but hidden: click the viewport button again to see it.
+14. Without a reopen: click the viewport button, orbit / zoom, click it again: that viewport gets back exactly its
+   shading and view. Click it once more, then Ctrl+Z (undoes Show Color Space): the viewport is put back as well.
+15. The Preview beside Cluster: Shaded shows the colours Cluster would give, at once ({auto} with Auto); Object Colors
+   still lists all {n:,} (nothing is written). Drag Value: the mesh regroups live. Click the Preview beside Apply: the
+   Cluster one goes off, Apply's comes on (one Ctrl+Z each). Back to Cluster's. Ctrl+Z: one step per change, the mesh
+   follows. Click it (off: the stored colours), Ctrl+Z (on again), Ctrl+Shift+Z (off), click it (on).
+16. Colors: Auto off, 5. With the Preview on, Cluster: the mesh keeps what it showed, now written (Object Colors: 5),
+   and the Preview is off. Ctrl+Z (once): all colours back and the Preview on again.
+17. Tab into Edit Mode: the mesh shows its stored colours, both Previews are greyed out (the one on still blue). Tab
+   back: the preview again. Click an empty spot: the mesh shows its stored colours (the Preview follows the
+   selection); click Shaded: the preview again; the Modifier tab (wrench) shows "VertX Reduce Preview" first. Save
+   under another name, open it: the preview is still on and the sliders drive it. Click it: off; the Modifier tab
+   shows nothing left.
+18. Show Color Space while a Preview is on: the Preview stays on and keeps working."""
+
+
+def m6_d_channels_and_meshes():
+    reduce_defaults()
+    red = [hsv_bytes(0.0, 0.8, v) for v in SHADES]
+    a = grid("A", 8, 1, location=(0, 0, 0))
+    paint(a, "Color", per_face(a, [(*red[i], 40 + 25 * i) for i in range(8)]))
+    b = grid("B", 8, 1, location=(0, 1.5, 0))
+    paint(b, "Color", per_face(b, [(*red[7 - i], 255) for i in range(8)]))
+    c = grid("C", 8, 1, location=(0, 3, 0))
+    paint(c, "Color", per_face(c, [(byte(v), 128, 30, 255) for v in SHADES]))
+    in_models(a, b, c)
+    tag_layer(c, "Color", 'R')
+    finish_object_mode(a, [b])
+    return f"""All selected meshes grouped together; alpha and channel tags respected. Object Mode, A and B selected.
+A: 8 shades of red {red[0][:3]} .. {red[-1][:3]}, alpha 40 .. 215 (one per face). B: the same 8 shades in reverse
+order, alpha 255. C: a layer tagged R (red channel {byte(SHADES[0])} .. 255 in 8 steps, green 128, blue 30).
+1. Flatten: A and B become one and the same red (one of the 8 shades) on every face; A's alpha stays 40 .. 215
+   per face (check with the Color Layers panel's alpha view, or the Spreadsheet). Ctrl+Z: both back in one step.
+2. Click C alone, Flatten: its red channel becomes one value (one of its 8), green 128 and blue 30 untouched
+   (Object Colors lists the layer's red channel alone). Ctrl+Z."""
+
+
+def m6_e_pick_points():
+    reduce_defaults()
+    walls, base, _ = walls_mesh("Walls", seed=8)
+    plate = grid("Plate", 4, 1, size=1.0, location=(0, -3.8, 0))
+    paint(plate, "Color", per_face(plate, [(230, 230, 230, 255), (128, 128, 128, 255), (30, 30, 30, 255),
+                                           (255, 140, 0, 255)]))
+    in_models(walls, plate)
+    rgb = np.concatenate([np.round(read_rgba(o)[:, :3]) for o in (walls, plate)]).astype(np.uint32)
+    n = len(np.unique(rgb[:, 0] | rgb[:, 1] << 8 | rgb[:, 2] << 16))
+    finish(walls, [plate])
+    bpy.ops.mesh.select_all(action='SELECT')
+    return f"""Picking points in Edit Mode (the owner's flow: select the objects, Edit Mode, pick colours in the Color
+Space, Set Color). "Walls" as in m6_a and "Plate" (four faces: light grey, grey, near black, orange), both in Edit
+Mode, every face selected, Walls active: {n} colours in scope. Face select mode.
+1. Unfold Manual, Show Color Space. Below its row: "0 of {n} colors selected". Nothing else changed: Walls still
+   active (Properties), both objects still in Edit Mode with every face selected, the Outliner shows the "Color
+   Space" collection (three objects) with its eye closed. The header's color field and its check mark touch.
+2. Split the viewport (View > Area > Vertical Split); in the new viewport's panel click the viewport button; hide that
+   panel (T) and press Home. Its header shows X-Ray on and overlays off, yet the colours look solid (no see-through
+   wash, no grid, no black vertex or face marks over them in any select mode); the outlines and lines stay thin and
+   dark; the dots are as big as in Object Mode. The other viewport keeps its own shading and overlays.
+3. Click a dot (any select tool; the Tweak tool too): an orange ring appears around it, the panel says "1 of {n}
+   colors selected", and Active Color
+   (Adjust Object Colors) shows the clicked colour: drag it onto Set Color's field to use it. In the first viewport
+   the walls keep all their faces selected; Properties still shows Walls.
+   Shift+click a second dot: 2; Shift+click it again: 1. B (or the Select Box tool) and drag over a group of dots:
+   those, also the ones hidden behind others (turn the view: the box took the whole stack). C (circle) and
+   Ctrl+right-drag (lasso) work the same way. Alt+A in the dots' viewport: no dot selected, the walls still all
+   selected. A: every dot. Ctrl+I: the others. Each selection is one Ctrl+Z, the walls never change. Press 1 / 2 / 3
+   (vertex / edge / face select) and repeat a click and a box in each: a dot is always ringed whole or not at all.
+   (In edge select mode a click cannot take a single dot away: Blender keeps a triangle whose other edges hold its
+   corners; take it away with a box: B, then a middle-mouse drag, or Alt+A.)
+4. Pick the red wall's dots (a box over them; they sit around hue 0), set the header's color field to pure blue (0, 0,
+   255) and click its check mark (Set Color): the red wall turns blue, the red dots are replaced by one blue dot,
+   picked (the panel: "1 of ..."), Plate and the other walls unchanged. One Ctrl+Z: red again, the red dots picked
+   again; Ctrl+Shift+Z: blue. A palette's check mark does the same with its colour.
+5. Drag Value (live): the dots move, the picked one stays picked; switch to RGB and back: still picked. Each one
+   Ctrl+Z.
+6. In the first viewport deselect all faces (Alt+A): the dots and the rows take all the colours of both meshes. Pick
+   Plate's orange dot, set the header's field to white, Set Color: every orange face turns white (nothing was
+   selected: the whole of both meshes). Ctrl+Z. Alt+A in the dots' viewport, then Set Color: with no point selected
+   it colours the walls' selection as always. Ctrl+Z. Select all faces again (A).
+7. Tab (in the first viewport): Object Mode. The points line is gone; the Outliner: the
+   Color Space objects unselected and unselectable, the eye closed. Ctrl+Z: Edit Mode again, the dots selectable;
+   Ctrl+Shift+Z.
+8. Tab into Edit Mode (the mouse over either viewport): the points line is back by itself, the dots can be selected,
+   the walls' selection and the active object unchanged. Ctrl+Z: "Enable Color Selection" instead of the points line (the dots
+   are out of Edit Mode again); click it: they are back.
+9. Show Color Space (off) while in Edit Mode: the Color Space is gone, the walls stay in Edit Mode with their selection
+   (the second viewport shows the scene again, X-Ray off and overlays on). Ctrl+Z: back, its points selectable."""
+
+
+TRAINS = os.path.join(HERE, "trains")  # eight FBX trains (not in git): the models the owner tests with
+
+
+def m6_trains():
+    """README section "Real trains", with each train's numbers when the FBX files are there."""
+    rows = []
+    for f in sorted(os.listdir(TRAINS)) if os.path.isdir(TRAINS) else ():
+        if not f.endswith(".fbx"):
+            continue
+        clear()
+        bpy.ops.import_scene.fbx(filepath=os.path.join(TRAINS, f))
+        obs = list({o.data: o for o in bpy.context.scene.objects  # (linked duplicates: one mesh, counted once)
+                    if o.type == 'MESH' and o.data.color_attributes.active_color}.values())
+        rgb = np.concatenate([np.round(read_rgba(o, o.data.color_attributes.active_color.name)[:, :3])
+                              for o in obs]).astype(np.uint32)
+        keys, counts = np.unique(rgb[:, 0] | rgb[:, 1] << 8 | rgb[:, 2] << 16, return_counts=True)
+        model = addon().mod("reduce.model")
+        clean = len(np.unique(model.pack(model.clean_up(keys, counts, 0.02))))
+        flat = model.grouped(keys, counts, 'HSV', (0, 0, 1), None, True)[1]
+        auto = model.grouped(keys, counts, 'HSV', (0, 0, 0))[1]
+        reduce_defaults()
+        (nc, kc), (ng, kg) = model.manual(keys, counts, bpy.context.scene.vertx_reduce).sets
+        rows.append(f"| {f[:-4]} | {len(keys):,} | {clean} | {flat} | {auto} | {nc:,} -> {kc} | {ng:,} -> {kg} |")
+    table_text = ("\n\n| Train | Colours | Clean Up | Flatten | Auto | Manual: Colors | Manual: Greys |\n"
+                  "|---|---|---|---|---|---|---|\n" + "\n".join(rows) if rows else "")
+    return f"""Not a file: the eight FBX trains in `tests/manual/trains/` (not in git), the models this is for.
+For each: File > New > General, delete the cube, File > Import > FBX, pick the train (the import selects all its
+meshes; Object Mode). Viewport: Solid, Lighting Flat, Color Attribute, to see the colours as they are.
+1. Note how it looks, then Clean Up: nothing visible changes (only near-duplicates merge). Ctrl+Z.
+2. Flatten: every coloured surface becomes one flat colour, while black, grey and white parts stay apart
+   (dark frames, grey roofs and light window frames keep their brightness). Small coloured parts (lamps, stripes,
+   window glass) keep their colour. Ctrl+Z.
+3. Auto: a handful of colours per surface (shading kept, coarser); most things with their own colour stay
+   (the 2TE116's green, the Midnight Star's teal, stripes, lamps). Known exception: the BR class 60's dark grey stripe
+   merges with its silver body, in Flatten too; type a higher number in Colors to get it back. Ctrl+Z.
+4. Show Color Space and the viewport button (objects imported straight into the Scene Collection stay out of that
+   viewport: the dots sit far below the scene). The greys stand as a spine inside the thin inner cylinder (Grey
+   Limit 15 %), the colours around it; each group's colour is a small mark at its dot. Drag Grey Limit (0 to 40 %):
+   the inner cylinder and the two rows' numbers follow (table below: the defaults).
+5. Manual, Value at 100 %: the colours go flat at the Midpoint's height while the greys stay a spine; the Preview beside
+   Apply in a second viewport (the first showing the Color Space) shows every livery at one brightness while black,
+   grey and white parts keep theirs; drag the Midpoint. Value at 80 %: a narrow band of brightness is left instead of one. Apply: written, Preview off. Ctrl+Z.
+6. The Preview beside Cluster: move the sliders, the Grey Limit and the counts; the train regroups live, as Cluster
+   would leave it; untick Greys: the grey parts show as stored. Cluster: written, Preview off. Ctrl+Z.
+7. Picking points (as m6_e): with all the train's meshes selected, Edit Mode, select all (A), Show Color Space, the
+   viewport button in a second viewport. Box the dots of one colour family there, set the header's colour, Set Color:
+   that family becomes one colour on the train; the train's selection in the first viewport never changes. Ctrl+Z.
+   With Saturation at 100 % the colours stand on the axis, many on top of each other: a box over part of it takes
+   every dot in it, hidden ones too.{table_text}"""
+
+
 SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families), ("c_mixed_corners", c_mixed),
              ("d_bare_mesh", d_bare), ("e_wrong_types", e_wrong_types), ("f_multi_object", f_multi),
              ("g_alpha", g_alpha), ("h_hidden_and_selected", h_hidden), ("i_many_colors", i_many),
@@ -1587,7 +1957,10 @@ SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families)
              ("m4_f_gradient_set_color", m4_f_gradient_set_color),
              ("m5_a_list_and_grid", m5_a_list_and_grid), ("m5_b_object_mode", m5_b_object_mode),
              ("m5_c_gradient_stops", m5_c_gradient_stops), ("m5_d_files", m5_d_files),
-             ("m5_e_two_scenes", m5_e_two_scenes)]
+             ("m5_e_two_scenes", m5_e_two_scenes),
+             ("m6_a_presets", m6_a_presets), ("m6_b_edit_mode", m6_b_edit_mode),
+             ("m6_c_color_space", m6_c_color_space), ("m6_d_channels_and_meshes", m6_d_channels_and_meshes),
+             ("m6_e_pick_points", m6_e_pick_points)]
 
 
 # --- reference for the README's numbers (no add-on code) ------------------------------------------------------
@@ -1652,7 +2025,7 @@ def set_view(name, color_type='VERTEX'):
 
 MILESTONES = {"m1": "Milestone 1: core colours", "m2": "Milestone 2: effects and gradients",
               "m3": "Milestone 3: color layers and views", "m4": "Milestone 4: tools and modes",
-              "m5": "Milestone 5: palettes"}
+              "m5": "Milestone 5: palettes", "m6": "Milestone 6: Reduce Colors"}
 
 
 def folder(name):
@@ -1675,17 +2048,18 @@ def build_and_save(name, fn, sections, save=True):
 
 
 def write_readme(sections):
+    sections = sections + [("m6_trains", m6_trains())]  # (a README section only: no file)
     for m, title in MILESTONES.items():
         lines = [f"# Manual test files. {title}", "",
                  "Generated by `tests/manual/make.py` (rerun it to rebuild; numbers below are computed from the meshes). "
                  "Each file opens with solid shading showing attribute colours. The VertX panel sits in the left tool "
                  "region (the default Panel Location); the files are saved with that region widened. If it shows only "
                  "icons, drag the tool region's right edge to the right.", ""]
-        if m in ("m2", "m3", "m4", "m5"):
-            lines += [{"m2": M2_INTRO, "m3": M3_INTRO, "m4": M4_INTRO, "m5": M5_INTRO}[m], ""]
+        if m in ("m2", "m3", "m4", "m5", "m6"):
+            lines += [{"m2": M2_INTRO, "m3": M3_INTRO, "m4": M4_INTRO, "m5": M5_INTRO, "m6": M6_INTRO}[m], ""]
         for name, text in sections:
             if folder(name) == m:
-                lines += [f"## {name}.blend", "", text, ""]
+                lines += [f"## {name}.blend" if name != "m6_trains" else "## Real trains", "", text, ""]
         with open(os.path.join(HERE, m, "README.md"), "w") as f:
             f.write("\n".join(lines))
 

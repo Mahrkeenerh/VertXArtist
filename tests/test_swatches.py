@@ -560,3 +560,30 @@ def test_active_color_shows_a_rare_colour():
     after = colours(ob)
     hit = bucket(before, rare)
     assert hit.sum() == 4 and (after[hit][:, :3] == (0, 255, 0)).all() and (after[~hit] == before[~hit]).all()
+
+
+def test_refill_from_tens_of_thousands_to_few_is_quick():
+    """Reducing ~42,000 colours to a few (Reduce Colors) empties the swatch list at once, not one slot at a time
+    (that took ~16 s); growing back (Ctrl+Z) stays quick too."""
+    vx.reset_file()
+    n = 42000
+    rgb = np.random.default_rng(2).integers(0, 256, (n, 3)).astype(np.uint8)
+    me = bpy.data.meshes.new("Big")
+    me.from_pydata([(x, y, 0) for x in range(n + 1) for y in (0, 1)], [],
+                   [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)])
+    a = me.color_attributes.new("Color", 'BYTE_COLOR', 'CORNER')
+    me.color_attributes.active_color = a
+    ob = bpy.data.objects.new("Big", me)
+    bpy.context.scene.collection.objects.link(ob)
+    vx.activate(ob)
+    for colours_now, size in ((rgb, None), (rgb // 128 * 128, 8), (rgb, None)):
+        a.data.foreach_set("color_srgb", (np.repeat(np.c_[colours_now, np.full(n, 255)], 4, 0) / 255)
+                           .astype(np.float32).ravel())
+        me.update()
+        table.mark_dirty(invalidate=True)
+        t0 = time.perf_counter()
+        table.get()
+        took = time.perf_counter() - t0
+        t = table.peek()
+        assert len(swatches()) == len(t.entries) == (size or len(t.entries)) and took < 1.5, (len(t.entries), took)
+        assert [u8(s) for s in swatches()] == [e.rgb for e in t.entries]

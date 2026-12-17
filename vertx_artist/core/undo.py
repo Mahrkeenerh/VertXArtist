@@ -21,7 +21,7 @@ _last_op = 0  # last registered operator when the edits were made
 _file = False  # some edit since the last push changed more than the edited meshes
 
 
-def _view3d_override():
+def view3d_override():
     """A window / 3D View / region context: timers have none, and ed.undo_push needs one."""
     for win in bpy.context.window_manager.windows:
         for area in win.screen.areas:
@@ -46,7 +46,7 @@ def _push():
         return None
     if any(w.modal_operators for w in bpy.context.window_manager.windows):
         return DELAY  # e.g. a grab: a step now would record its half-done state; it pushes its own when it ends
-    ov = _view3d_override()
+    ov = view3d_override()
     try:
         if ov:
             with bpy.context.temp_override(**ov):

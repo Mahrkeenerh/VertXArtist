@@ -8,7 +8,8 @@ a full rescan. Colours are exact uint8 RGB packed as
 `r | g << 8 | b << 16`. Meshes are identified by `session_uid`, never by name.
 
 Scope (`objects()`): in Edit Mode every mesh being edited, in Object Mode every selected, visible mesh (linked library
-meshes left out: they cannot be written; local view is not asked), each on its own active colour attribute (what solid
+meshes left out: they cannot be written; local view is not asked; never a gradient's path or the Color Space's dots,
+which join the Edit Mode session for their points to be picked), each on its own active colour attribute (what solid
 attribute shading shows and native tools edit), whatever its name; meshes whose active attribute is missing or not a
 byte corner colour are skipped (`scope()`). In Object Mode the tools act on whole meshes: a scan has no selection,
 hidden faces or corner vertices. A layer's mode (its channel tag and view toggle, core/channels.py) decides the colour
@@ -29,6 +30,7 @@ QUIET = 0.2    # rescan this long after the last change ...
 FREEZE = 1.0   # ... but not while our own live edit (a picker drag) is this recent
 
 rebuilt = []          # callbacks(table), called after every rebuild
+reselected = []       # callbacks(table), called after the selection alone was re-read
 _table = None
 _dirty = True
 _sel_dirty = False    # the selection changed since the last scan or re-read
@@ -133,21 +135,21 @@ class Table:
 
 
 def edit_objects():
-    """{mesh session_uid: object} for the meshes in Edit Mode (one object per mesh), gradient paths left out (no colour
-    tool works on them). Walks the view layer: `context.objects_in_mode_unique_data` does not exist inside depsgraph
-    handlers."""
+    """{mesh session_uid: object} for the meshes in Edit Mode (one object per mesh), gradient paths and the Color
+    Space's dots left out (no colour tool works on them). Walks the view layer: `context.objects_in_mode_unique_data`
+    does not exist inside depsgraph handlers."""
     vl = bpy.context.view_layer
     act = vl.objects.active
     if act is None or act.mode != 'EDIT':  # objects enter Edit Mode together with the active one
         return {}
     return {ob.data.session_uid: ob for ob in vl.objects
-            if ob.mode == 'EDIT' and ob.type == 'MESH' and not attrs.is_path(ob.data)}
+            if ob.mode == 'EDIT' and ob.type == 'MESH' and not (attrs.is_path(ob.data) or attrs.is_space(ob.data))}
 
 
 def objects():
-    """{mesh session_uid: object} the colour tools work on (one object per mesh), gradient paths left out: in Edit Mode
-    the meshes being edited, in Object Mode the selected, visible meshes that are not linked from a library; none in
-    other modes."""
+    """{mesh session_uid: object} the colour tools work on (one object per mesh), gradient paths and the Color Space
+    left out: in Edit Mode the meshes being edited, in Object Mode the selected, visible meshes that are not linked
+    from a library; none in other modes."""
     vl = bpy.context.view_layer
     act = vl.objects.active
     if act is not None and act.mode != 'OBJECT':
@@ -165,7 +167,7 @@ def no_view():
 def selected(ob):
     """Object Mode (inside `no_view`): a mesh the tools work on."""
     return (ob.type == 'MESH' and ob.select_get() and ob.visible_get() and ob.data.library is None
-            and not attrs.is_path(ob.data))
+            and not (attrs.is_path(ob.data) or attrs.is_space(ob.data)))
 
 
 def layer_of(ob):
@@ -300,6 +302,8 @@ def reselect(t):
         s.select(None if faces else np.fromiter((v.select for v in bm.verts), bool, len(bm.verts)),
                  np.fromiter((f.select for f in bm.faces), bool, len(bm.faces)) if faces else None)
     _count_selected(t)
+    for fn in list(reselected):
+        fn(t)
 
 
 # --- state ------------------------------------------------------------------------------------------------
@@ -444,7 +448,7 @@ def _on_depsgraph(scene, depsgraph):
         if not isinstance(me, bpy.types.Mesh):
             continue
         me = me.original  # updates carry evaluated copies, whose session_uid is 0
-        if me.session_uid not in watched and (not me.is_editmode or attrs.is_path(me)):
+        if me.session_uid not in watched and (not me.is_editmode or attrs.is_path(me) or attrs.is_space(me)):
             continue
         if u.is_updated_geometry:
             kind = _pending.pop(me.session_uid, None)  # the echo of our own change, consumed
@@ -479,5 +483,6 @@ def unregister():
     global _table, _dirty, _sel_dirty, _sig, _own_at
     _debounce.cancel()
     rebuilt.clear()
+    reselected.clear()
     _pending.clear()
     _table, _dirty, _sel_dirty, _sig, _own_at = None, True, False, None, -1e9

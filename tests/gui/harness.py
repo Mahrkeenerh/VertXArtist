@@ -296,9 +296,10 @@ def setup_panel(location=None):
 
 
 def load_addon():
-    """vx.load_addon, plus the draw and undo counters of drawn() and ctrl_z(). (No splash to dismiss: show_splash is
-    off.)"""
+    """vx.load_addon with the Reduce Colors box open, plus the draw and undo counters of drawn() and ctrl_z(). (No
+    splash to dismiss: show_splash is off.)"""
     vx.load_addon()
+    vx.mod("prefs").get().reduce_open = True  # the Reduce Colors box, folded by default: LAYOUT is measured open
     _count_draws()
     bpy.app.handlers.undo_post.append(_count_restores)
     bpy.app.handlers.redo_post.append(_count_restores)
@@ -311,12 +312,14 @@ def _origin():
 
 
 # Offsets from _origin(), measured on screenshots of the factory layout at 1600x900 (Blender 5.2.5; tool region
-# TOOLS_WIDTH wide), with a usable layer (HSV Adjust and Adjust Object Colors shown) and no palette (the palettes
-# block is its Import Palette / Create Palette row; the sidebar's Color Palettes panel closed). swatch: first field (dx, dy), column and row spacing; active: the
+# TOOLS_WIDTH wide), with a usable layer (HSV Adjust, Reduce Colors with Manual folded, and Adjust Object Colors shown)
+# and no palette (the palettes block is its Import Palette / Create Palette row; the sidebar's Color Palettes panel
+# closed); everything below Reduce Colors re-measured with it (M6: 96 px lower in the tool region, 91 in the
+# sidebar). swatch: first field (dx, dy), column and row spacing; active: the
 # Active Color row, this many px above the first swatch row; icon: select button, px left of a swatch field.
-LAYOUT = {'TOOLS': dict(swatch=(53, 351, 70, 23), set=(275, 52), hue_plus=(274, 159), active=58, icon=31,
+LAYOUT = {'TOOLS': dict(swatch=(53, 447, 70, 23), set=(275, 52), hue_plus=(274, 159), active=58, icon=31,
                         first_run=(150, 81)),
-          'NPANEL': dict(swatch=(49, 321, 61, 23), set=(238, 54), hue_plus=(244, 153), active=52, icon=25)}
+          'NPANEL': dict(swatch=(49, 412, 61, 23), set=(238, 54), hue_plus=(244, 153), active=52, icon=25)}
 
 
 def button_xy(name):
@@ -345,9 +348,9 @@ def icon_dx():
 
 # The "Active Layers" toggles: first row's check box (dx, dy) from _origin() and the row spacing, measured on the
 # scene of test_layers.build() (box drawn above Adjust Object Colors in the tool region; own panel in the sidebar).
-LAYER_ROWS = {'TOOLS': (28, 294, 20), 'NPANEL': (27, 270, 21)}
+LAYER_ROWS = {'TOOLS': (28, 390, 20), 'NPANEL': (27, 361, 21)}
 # The skip line's Add and Convert buttons (dx of each, dy), same scene: both cases present, the active object usable.
-SKIP_BUTTONS = {'TOOLS': (253, 273, 400), 'NPANEL': (221, 243, 377)}
+SKIP_BUTTONS = {'TOOLS': (253, 273, 496), 'NPANEL': (221, 243, 468)}
 
 
 def layer_xy(row):

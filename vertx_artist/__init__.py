@@ -15,11 +15,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import bpy
 
-from . import colors, gradients, layers, palettes, prefs, stack, ui
+from . import colors, gradients, layers, palettes, prefs, reduce, stack, ui
 from .core import table, undo, watch
 
 
-# Order: services, preferences, colour tools, gradients, stacks, layers, palettes, then the UI that reads them all.
+# Order: services, preferences, colour tools, gradients, stacks, layers, palettes, Reduce Colors, then the UI that
+# reads them all.
 def register():
     watch.register()
     undo.register()
@@ -31,11 +32,13 @@ def register():
     stack.register()
     layers.register()
     palettes.register()
+    reduce.register()
     ui.register()
 
 
 def unregister():
     ui.unregister()
+    reduce.unregister()
     palettes.unregister()
     layers.unregister()
     stack.unregister()

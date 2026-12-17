@@ -18,6 +18,7 @@ _top = None       # top(), when _active was last set
 _filling = False  # refilling the list assigns colours; that must not recolour the mesh
 _session = None
 _slots = {}       # packed colour -> index of its swatch, as of the last refill
+renamed = []      # callbacks(old key, new key), called on every swatch edit
 _shown = []       # indices of the swatches to draw, as of the last refill (all but spare slots)
 
 
@@ -157,6 +158,8 @@ def refill(t):
     keep = len(entries)
     _filling = True
     try:
+        if pin is None and len(swatches) - keep > 100:  # one by one, ~41,000 removals took 16 s; refilling all is fast
+            swatches.clear()
         while len(swatches) > keep:
             swatches.remove(len(swatches) - 1)
         while len(swatches) < keep:
@@ -223,12 +226,17 @@ def pick(t, key):
 
 
 def recolored(old, new):
-    """A swatch edit renamed colour `old` to `new`: the Active row stays on that swatch."""
+    """A swatch edit renamed colour `old` to `new`: the Active row stays on that swatch (its slot goes by the new key
+    too until the next refill)."""
     global _active, _top
+    if old in _slots:
+        _slots[new] = _slots[old]
     if _active is not None and _active[1] == old:
         _active = (_active[0], new)
     if _top is not None and _top[0] == old:
         _top = (new, *_top[1:])
+    for fn in renamed:
+        fn(old, new)
 
 
 def reset(*_):

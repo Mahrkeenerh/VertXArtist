@@ -1,6 +1,7 @@
 """The 3D View UI, laid out as v3.5.3: a header box (Set Color), the colour palettes (ui/palettes.py), an "HSV Adjust"
-box and an "Adjust Object Colors" box. In the left tool region (default) they are drawn above the tools; in the sidebar
-("VertX Artist" tab) each is its own panel. Removed on purpose since v3.5.3: Checkpoint, Refresh, the pie menu.
+box, a "Reduce Colors" box (ui/reduce.py; new) and an "Adjust Object Colors" box. In the left tool region (default)
+they are drawn above the tools; in the sidebar ("VertX Artist" tab) each is its own panel. Removed on purpose since
+v3.5.3: Checkpoint, Refresh, the pie menu.
 The "Color Layers" and "Effects" panels live in Properties > Object Data (ui/layers.py, ui/effects.py).
 New since v3.5.3: the "Active Layers" list (only when the meshes in scope use several layer names, or the one they use
 is switched off), the scrolling list box for long swatch lists, and Object Mode: the same boxes act on the selected
@@ -13,7 +14,7 @@ from .. import prefs
 from ..colors import live, setup
 from ..colors.ops import VERTX_OT_set_color
 from ..core import table
-from . import effects, layers, palettes
+from . import effects, layers, palettes, reduce
 
 LIST_MIN_ROWS = 3  # the list box's handle shrinks it down to this many rows
 
@@ -41,7 +42,7 @@ def draw_header(layout, context):
     row.label(text="VertX Artist", icon='BRUSHES_ALL')
     row.popover("VERTX_PT_preferences", text="", icon='SETTINGS')
 
-    row = box.row()
+    row = box.row(align=True)  # (the colour field and its check mark touch)
     row.prop(settings, "color", text="Set Color")
     col = row.column(align=True)
     col.enabled = VERTX_OT_set_color.poll(context)
@@ -113,8 +114,8 @@ def swatch(layout, sw, select=True):
     row.prop(sw, "color", text="", emboss=True)
 
 
-def swatch_grid(layout):
-    return layout.grid_flow(columns=prefs.get().object_color_columns, row_major=True, even_columns=False,
+def swatch_grid(layout, even=False):
+    return layout.grid_flow(columns=prefs.get().object_color_columns, row_major=True, even_columns=even,
                             even_rows=False, align=False)
 
 
@@ -155,7 +156,7 @@ class VERTX_UL_swatches(bpy.types.UIList):
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_prop, index, flt_flag):
         swatches = data.vertx_swatches
-        grid = swatch_grid(layout)
+        grid = swatch_grid(layout, even=True)  # (a row of its own: its empty cells as wide as its swatches)
         row = self._rows.get(index, ())
         for i in row:
             swatch(grid, swatches[i], context.mode == 'EDIT_MESH')
@@ -215,9 +216,14 @@ def draw_tools(self, context):
     layout = self.layout
     draw_header(layout, context)
     palettes.draw_palettes(layout, context)
-    if table.usable_in(context):
+    usable = table.usable_in(context)
+    if usable:
         layout.separator(factor=0.5)
         draw_hsv(layout.box(), context)
+    if reduce.shown(context):
+        layout.separator(factor=0.5)
+        reduce.draw_reduce(layout.box(), context)
+    if usable:
         layout.separator(factor=0.5)
         draw_object_colors(layout, context)
     layout.separator(factor=0.25)
@@ -274,12 +280,25 @@ class VERTX_PT_hsv(SidebarPanel, bpy.types.Panel):
         draw_hsv(self.layout, context, title=False)
 
 
+class VERTX_PT_reduce(SidebarPanel, bpy.types.Panel):
+    bl_label = "Reduce Colors"
+    bl_idname = "VERTX_PT_reduce"
+    bl_order = 3
+
+    @classmethod
+    def poll(cls, context):
+        return tool_mode(context) and reduce.shown(context)
+
+    def draw(self, context):
+        reduce.draw_reduce(self.layout, context, title=False)
+
+
 class VERTX_PT_layers(SidebarPanel, bpy.types.Panel):
     """Sidebar: the layer list, when the meshes in scope use several layer names or the one they use is switched
     off."""
     bl_label = "Active Layers"
     bl_idname = "VERTX_PT_layers"
-    bl_order = 3
+    bl_order = 4
 
     @classmethod
     def poll(cls, context):
@@ -292,7 +311,7 @@ class VERTX_PT_layers(SidebarPanel, bpy.types.Panel):
 class VERTX_PT_object_colors(SidebarPanel, bpy.types.Panel):
     bl_label = "Adjust Object Colors"
     bl_idname = "VERTX_PT_object_colors"
-    bl_order = 4
+    bl_order = 5
 
     @classmethod
     def poll(cls, context):
@@ -315,7 +334,7 @@ class VERTX_PT_preferences(bpy.types.Panel):
         prefs.draw(self.layout, prefs.get())
 
 
-SIDEBAR = (VERTX_PT_header, VERTX_PT_palettes, VERTX_PT_hsv, VERTX_PT_layers, VERTX_PT_object_colors)
+SIDEBAR = (VERTX_PT_header, VERTX_PT_palettes, VERTX_PT_hsv, VERTX_PT_reduce, VERTX_PT_layers, VERTX_PT_object_colors)
 
 
 ALWAYS = (VERTX_PT_preferences, VERTX_UL_swatches, palettes.VERTX_UL_palette) + layers.classes + effects.classes

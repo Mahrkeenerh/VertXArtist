@@ -67,7 +67,8 @@ class VERTX_OT_set_color(Whole, bpy.types.Operator):
     bl_idname = "vertx_artist.set_color"
     bl_label = "Set Color"
     bl_description = ("Apply the color to the selection (the channels the layer's tag says; RGB on an RGBA layer; "
-                      "a layer shown as grey takes the color's value into that channel)")
+                      "a layer shown as grey takes the color's value into that channel). With colors selected in the "
+                      "Color Space: give their colors this color, in the selection (none selected: everywhere)")
     object_description = ("Apply the color to the whole of every selected object (the channels the layer's tag says; "
                           "RGB on an RGBA layer; a layer shown as grey takes the color's value into that channel)")
     bl_options = {'REGISTER', 'UNDO'}
@@ -98,11 +99,15 @@ class VERTX_OT_set_color(Whole, bpy.types.Operator):
 
 def apply_color(op, context, color):
     """Set Color's work (also a palette colour's check mark): the selected corners (Object Mode: every corner of the
-    selected meshes) and the selected pinned stops of gradient paths in Edit Mode get `color`; `op` reports."""
+    selected meshes) and the selected pinned stops of gradient paths in Edit Mode get `color`; `op` reports. With
+    points picked in the Color Space (Edit Mode), their colours get `color` instead (set_points)."""
     gradients = stops.edited(context)  # gradient paths in Edit Mode: their selected pinned stops
     pinned = sum(stops.color_selected(ob, color) for ob in gradients)
     if pinned:
         undo.store_file()  # (the stops live on the object: Edit Mode's undo steps store only meshes otherwise)
+    from ..reduce import view  # (reduce imports this module)
+    if view.joined() and view.mesh().total_vert_sel:
+        return set_points(op, color)
     objs, _ = table.scope()  # no scan: Set Color needs no table
     if not objs:
         if not pinned:
@@ -130,6 +135,27 @@ def apply_color(op, context, color):
         op.report({'WARNING'}, "Nothing selected")
         return {'CANCELLED'}
     table.mark_dirty(invalidate=True)
+    return {'FINISHED'}
+
+
+def set_points(op, color):
+    """The colours of the points picked in the Color Space become `color` on the edited meshes: within their selection
+    when there is one, otherwise everywhere (alpha and channel tags as Set Color); one undo step; the dots follow, the
+    new colour picked."""
+    from ..reduce import model, view
+    t = current(op)
+    if t is None:
+        return {'CANCELLED'}
+    view.whole()
+    old = view.picked()
+    rgb = attrs.to_u8(color)
+    new = model.shows(t, old, rgb)
+    n = model.assign(t, old, rgb)
+    if n:
+        table.mark_dirty(invalidate=True)
+        view.assigned(old, new)
+    undo.store_file()  # (the dots' stored colours with their mesh)
+    op.report({'INFO'}, f"{len(old):,} color{'s' if len(old) != 1 else ''} -> 1 ({n:,} corners)")
     return {'FINISHED'}
 
 

@@ -44,6 +44,10 @@ class VertXPreferences(bpy.types.AddonPreferences):
         default=1.0, min=0.01, soft_min=0.1, soft_max=5.0, update=_resize)
     hide_edit_warning: bpy.props.BoolProperty(
         name="Hide Edit Warning", description="Hide warning about editing layer channels", default=False)
+    # Not drawn with the others: the tool region's Reduce Colors box unfolded (its title's triangle), kept across files
+    # and sessions.
+    reduce_open: bpy.props.BoolProperty(
+        name="Reduce Colors", description="Show the Reduce Colors tools", default=False)
 
     def draw(self, context):
         draw(self.layout, self)
