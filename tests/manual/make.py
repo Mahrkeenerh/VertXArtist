@@ -26,9 +26,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def clear():
     if bpy.context.object and bpy.context.object.mode != 'OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
-    for coll in (bpy.data.objects, bpy.data.meshes, bpy.data.materials, bpy.data.collections, bpy.data.node_groups):
+    for coll in (bpy.data.objects, bpy.data.meshes, bpy.data.materials, bpy.data.collections, bpy.data.node_groups,
+                 bpy.data.palettes):
         for x in list(coll):
             coll.remove(x)
+    for sc in list(bpy.data.scenes):
+        if sc != bpy.context.scene:
+            bpy.data.scenes.remove(sc)
 
 
 def grid(name, nx, ny, size=1.0, location=(0, 0, 0)):
@@ -1385,6 +1389,186 @@ selected); its stop list is in Properties > Object Data > Effects. Heights 0..4 
 6. Select the top point, check mark, Tab out: the column keeps its orange top and the stop list its orange End."""
 
 
+# --- milestone 5: palettes -------------------------------------------------------------------------------------
+
+M5_INTRO = ("Color Palettes sit in the VertX panel below Set Color (in Edit Mode and Object Mode): one box per palette "
+            "(its name, its colours, Import / Export / Remove and the move arrows), then Import Palette and Create "
+            "Palette. Palettes are stored in the .blend file (Blender's Palette data-blocks, listed under Palettes in the "
+            "Outliner's Blender File view) and shared by every scene of the file. The gear in the panel's title row "
+            "holds Color Grid Columns (1: a list with names and + / - / arrows; more: a grid of swatches) and Palette "
+            "Columns (boxes side by side). Each colour's check mark does what Set Color's does with that colour. Every "
+            "change is one Ctrl+Z, in Edit Mode too. Palette files to import are in `tests/fixtures/` "
+            "(palette_sample.ccb, .gpl, .colors).")
+WARM = [("Red", rgb(220, 40, 40)), ("Orange", rgb(240, 150, 30)), ("Yellow", rgb(245, 220, 40))]
+COOL = [("Teal", rgb(40, 190, 200)), ("Blue", rgb(50, 80, 220)), ("Violet", rgb(150, 60, 200))]
+
+
+def listed(colours):
+    return ", ".join(f"{n} {c[:3]}" for n, c in colours)
+
+
+def palette(name, colours):
+    m = addon().mod("palettes.model")
+    p = m.new(name)
+    m.fill(p, [(n, tuple(x / 255 for x in c[:3])) for n, c in colours])
+    return p
+
+
+def m5_a_list_and_grid():
+    grey = rgb(128, 128, 128)
+    ob = grid("Board", 6, 2, size=2.0)
+    paint(ob, "Color", [grey] * len(ob.data.loops))
+    palette("Warm", WARM)
+    palette("Cool", COOL)
+    finish(ob)
+    return f"""The palette block in list and grid display, its buttons, and the check mark in Edit Mode. "Board": 6 x 2
+faces, grey {grey[:3]}. Edit Mode, face select, nothing selected. Two palettes: "Warm" ({listed(WARM)}) and
+"Cool" ({listed(COOL)}).
+1. Below Set Color: the box "Warm" (its name with a palette icon, a list of its 3 colours: name, colour, check
+   mark; + and - and up / down arrows right of the list; Import, Export, Remove and up / down arrows below it), the box
+   "Cool" the same, then Import Palette and Create Palette. Warm's up arrow and Cool's down arrow are greyed out.
+2. Select the 6 faces of the top row. Click Orange's check mark: they turn {WARM[1][1][:3]}. Click Teal's:
+   {COOL[0][1][:3]}.
+   Ctrl+Z twice: grey again (one step each). The redo panel (bottom left) after a check mark has no settings.
+3. Double-click the name "Warm": a small rename field opens. Type "Sunset", Enter: the box is "Sunset". Ctrl+Z: "Warm";
+   Ctrl+Shift+Z: "Sunset"; Ctrl+Z.
+4. In Warm's list click Orange (its row turns blue), press +: a white "Color" appears below Orange, active. Double-click
+   its name, type "Gold", Enter; click its colour, set {(255, 200, 0)} (hex FFC800). Down arrow: Gold moves below
+   Yellow. - : Gold is gone. Ctrl+Z through these: each is one step (remove, move, colour, name, add).
+5. Gear > Color Grid Columns 3: each palette shows its colours as a grid of swatches with a check mark each, no names,
+   no + / - / arrows. Check marks work as before (select faces, click). Palette Columns 2: the two boxes side by side.
+   Set both back to 1.
+6. Cool's up arrow: Cool is first, Warm second (arrows greyed accordingly). Ctrl+Z: back.
+7. Cool's Remove: the box is gone. Ctrl+Z: back, with its colours.
+8. Create Palette: an empty "New Palette" at the bottom; its Export button is greyed out (no colours). Ctrl+Z.
+9. Deselect all (Alt+A): the check marks stay usable (they report "Nothing selected" in the status bar, as Set
+   Color does)."""
+
+
+def m5_b_object_mode():
+    grey, white = rgb(128, 128, 128), rgb(240, 240, 240)
+    a = grid("A", 2, 2, location=(0, 0, 0))
+    paint(a, "Color", per_face(a, [grey, white, white, grey]))
+    b = grid("B", 2, 2, location=(2.5, 0, 0))
+    paint(b, "Color", per_face(b, [grey, white, white, grey]))
+    c = grid("C", 2, 2, location=(5, 0, 0))
+    paint(c, "Color", per_face(c, [grey, white, white, grey]))
+    palette("Cool", COOL)
+    finish_object_mode(a, [b])
+    return f"""The check mark in Object Mode: the whole of every selected mesh. Plates A, B, C (grey {grey[:3]} / white
+{white[:3]}, layer "Color"). Object Mode; A and B selected (A active), C not. Palette "Cool" ({listed(COOL)}).
+1. The palette block shows in Object Mode as in Edit Mode. Hover a check mark: the tooltip says it applies the color
+   to "the whole of every selected object".
+2. Blue's check mark: every face of A and B turns {COOL[1][1][:3]}; C unchanged. Ctrl+Z: back (one step).
+3. Click an empty spot of the viewport (nothing selected): the palettes are still shown, every check mark greyed out.
+4. Click C, Violet's check mark: C turns {COOL[2][1][:3]}. Ctrl+Z."""
+
+
+def m5_c_gradient_stops():
+    coll = collection("Graded")
+    col = column("Column", (0, 0, 0), (1, 1, 4), coll, levels=4)
+    make_stack(col)
+    g = add_effect('GRADIENT')  # black to white, Multiply over white: the column shows the gradient itself
+    gob = g.gradient
+    palette("Warm", WARM)
+    select_only(gob)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.context.tool_settings.mesh_select_mode = (True, False, False)
+    bpy.ops.mesh.select_all(action='DESELECT')
+    orange = WARM[1][1][:3]
+    return f"""The check mark on gradient stops. "Column" (white, heights 0..4) with one gradient, Multiply: black at
+the bottom (Start), white at the top (End). The file opens in Edit Mode on the gradient's path (vertex select, nothing
+selected); its stop list is in Properties > Object Data > Effects. Palette "Warm" ({listed(WARM)}).
+1. The palettes show; the check marks are usable (Set Color's is too: it colours selected pinned stops).
+2. Nothing selected, Orange's check mark: the status bar says "No pinned stop selected"; nothing changes.
+3. Select the top point (End) alone, Orange's check mark: End becomes {orange} in the stop list, the tube's top and
+   the column's top turn orange. Ctrl+Z once: white again; Ctrl+Shift+Z: orange; Ctrl+Z.
+4. Select all (A), Red's check mark: Start and End both {WARM[0][1][:3]}. Ctrl+Z."""
+
+
+def fixture_colours(ext):
+    """The colours of tests/fixtures/palette_sample.<ext> as (name, bytes), read here without the add-on."""
+    import re
+    path = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "fixtures", "palette_sample." + ext)
+    if ext == "ccb":
+        lines = [l.split(None, 4) for l in open(path, encoding="utf-16").read().splitlines()[25:] if l.strip()]
+        return [(l[4] if len(l) > 4 else "", tuple(byte(x) for x in l[:3])) for l in lines]
+    if ext == "gpl":
+        out = []
+        for l in open(path, encoding="utf-8"):
+            if l.strip() and l.strip()[0].isdigit():
+                parts = l.split(None, 3)
+                out.append((parts[3].strip() if len(parts) > 3 else "", tuple(int(x) for x in parts[:3])))
+        return out
+    text = open(path, encoding="utf-8").read()
+    return [(n.strip(), tuple(byte(x) for x in (r, g, b))) for n, r, g, b in
+            re.findall(r"- m_Name: ?(.*)\n\s*m_Color: \{r: ([^,]+), g: ([^,]+), b: ([^,]+),", text)[9:]]
+
+
+def byte(x):
+    """Blender's byte of a 0-1 value (float32, x * 255 + 0.5 truncated: 0.7 -> 179)."""
+    return int(np.float32(x) * np.float32(255) + np.float32(0.5))
+
+
+def described(colours):
+    return "; ".join(f'"{n}" {c}' if n else f"(no name) {c}" for n, c in colours)
+
+
+def m5_d_files():
+    grey = rgb(128, 128, 128)
+    ob = grid("Board", 4, 1, size=2.0)
+    paint(ob, "Color", [grey] * len(ob.data.loops))
+    mine = [("Light grey", rgb(179, 179, 179)), ("Sky blue", rgb(51, 102, 153)), ("", rgb(255, 0, 128))]
+    palette("Export Me", mine)
+    os.makedirs(os.path.join(HERE, "m5"), exist_ok=True)
+    with open(os.path.join(HERE, "m5", "broken.gpl"), "w") as f:
+        f.write("GIMP Palette\nName: Broken\n12 x 3 not a colour\n")
+    finish(ob)
+    return f"""Palette files. One palette "Export Me": {described([(n, c[:3]) for n, c in mine])}.
+Files to import: `tests/fixtures/palette_sample.ccb`, `.gpl`, `.colors`, and
+`tests/manual/m5/broken.gpl`.
+1. Import Palette, pick palette_sample.ccb: a palette "palette sample" at the bottom with
+   {described(fixture_colours("ccb"))} (names with spaces kept, an empty name allowed).
+2. Import Palette, palette_sample.gpl: "palette sample.001" with {described(fixture_colours("gpl"))}.
+3. Import Palette, palette_sample.colors (a Unity colour preset library): "palette sample.002" with
+   {described(fixture_colours("colors"))} (non-ASCII letters kept). The file's first nine presets ("Sample 1" ..
+   "Sample 9") are skipped, as v3.5.3 did (verification samples): a .colors file with 9 presets or fewer imports as an
+   empty palette.
+4. Import Palette, broken.gpl: an error in the status bar ("Cannot read broken.gpl: ..."), no new palette.
+5. Export Me > Export > Export as .gpl: the file browser offers "Export Me.gpl" beside this file; go to a folder
+   outside the repo (e.g. /tmp) and type another name, e.g. "mine" (the name you type stays; .gpl is added). Export.
+   Open the file in a text editor: "GIMP Palette", "Name: Export Me", "Columns: 0", then "179 179 179 Light grey",
+   "51 102 153 Sky blue", "255 0 128 " (the last name is empty).
+6. Export Me > Export > Export as .ccb, save (outside the repo). Import Palette with that file: the same 3 colours
+   and names.
+7. The Import button inside the "Export Me" box, pick palette_sample.colors: that box, in the same place (first),
+   now holds the .colors' 3 colours and is named "palette sample.003" (the file's name; Blender adds the number, the
+   name being taken). Ctrl+Z: back as it was.
+8. Each import is one Ctrl+Z; exporting adds no undo step (Edit > Undo History)."""
+
+
+def m5_e_two_scenes():
+    a = grid("In Main", 2, 2)
+    paint(a, "Color", per_face(a, [rgb(128, 128, 128)] * 4))
+    palette("Shared", WARM)
+    bpy.context.scene.name = "Main"
+    second = bpy.data.scenes.new("Second")
+    b = grid("In Second", 2, 2)
+    bpy.context.scene.collection.objects.unlink(b)
+    second.collection.objects.link(b)
+    paint(b, "Color", per_face(b, [rgb(200, 200, 200)] * 4))
+    finish_object_mode(a)
+    return f"""Palettes belong to the file, not to a scene. Scenes "Main" (plate "In Main", selected) and "Second"
+(plate "In Second"). Palette "Shared" ({listed(WARM)}). Object Mode.
+1. The panel shows "Shared". Switch to scene "Second" (the scene selector at the top right): the same palette.
+2. In "Second", Create Palette: "New Palette". Change Shared's Red to another colour. Switch back to "Main": both
+   palettes, the changed colour.
+3. Save the file under another name, open it again: the palettes are kept (they have a fake user: no user needed).
+4. File > Append, `tests/manual/m5/m5_a_list_and_grid.blend` > Palette > Warm: "Warm" appears right after "Shared"
+   (both were first in their files: equal places sort by name); its arrows move it like any other.
+   Save under another name and open that file again: "Warm" is still there."""
+
+
 SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families), ("c_mixed_corners", c_mixed),
              ("d_bare_mesh", d_bare), ("e_wrong_types", e_wrong_types), ("f_multi_object", f_multi),
              ("g_alpha", g_alpha), ("h_hidden_and_selected", h_hidden), ("i_many_colors", i_many),
@@ -1400,7 +1584,10 @@ SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families)
              ("m4_a_target_channels", m4_a_target_channels), ("m4_b_alpha_gradient", m4_b_alpha_gradient),
              ("m4_c_alpha_from_layer", m4_c_alpha_from_layer), ("m4_d_object_mode", m4_d_object_mode),
              ("m4_e_object_mode_effects", m4_e_object_mode_effects),
-             ("m4_f_gradient_set_color", m4_f_gradient_set_color)]
+             ("m4_f_gradient_set_color", m4_f_gradient_set_color),
+             ("m5_a_list_and_grid", m5_a_list_and_grid), ("m5_b_object_mode", m5_b_object_mode),
+             ("m5_c_gradient_stops", m5_c_gradient_stops), ("m5_d_files", m5_d_files),
+             ("m5_e_two_scenes", m5_e_two_scenes)]
 
 
 # --- reference for the README's numbers (no add-on code) ------------------------------------------------------
@@ -1456,7 +1643,7 @@ def set_view(name, color_type='VERTEX'):
                 bpy.ops.view3d.view_all(center=False)
         if name in VIEWS:
             sp.region_3d.view_location, sp.region_3d.view_distance = VIEWS[name]
-    if name.startswith(("m2_", "m3_", "m4_")):  # the Color Layers and Effects panels: Properties editor, Object Data tab
+    if name.startswith(("m2_", "m3_", "m4_")) or name == "m5_c_gradient_stops":  # the Color Layers and Effects panels: Properties editor, Object Data tab
         for scr in bpy.data.screens:
             for area in scr.areas:
                 if area.type == 'PROPERTIES':
@@ -1464,7 +1651,8 @@ def set_view(name, color_type='VERTEX'):
 
 
 MILESTONES = {"m1": "Milestone 1: core colours", "m2": "Milestone 2: effects and gradients",
-              "m3": "Milestone 3: color layers and views", "m4": "Milestone 4: tools and modes"}
+              "m3": "Milestone 3: color layers and views", "m4": "Milestone 4: tools and modes",
+              "m5": "Milestone 5: palettes"}
 
 
 def folder(name):
@@ -1493,8 +1681,8 @@ def write_readme(sections):
                  "Each file opens with solid shading showing attribute colours. The VertX panel sits in the left tool "
                  "region (the default Panel Location); the files are saved with that region widened. If it shows only "
                  "icons, drag the tool region's right edge to the right.", ""]
-        if m in ("m2", "m3", "m4"):
-            lines += [{"m2": M2_INTRO, "m3": M3_INTRO, "m4": M4_INTRO}[m], ""]
+        if m in ("m2", "m3", "m4", "m5"):
+            lines += [{"m2": M2_INTRO, "m3": M3_INTRO, "m4": M4_INTRO, "m5": M5_INTRO}[m], ""]
         for name, text in sections:
             if folder(name) == m:
                 lines += [f"## {name}.blend", "", text, ""]

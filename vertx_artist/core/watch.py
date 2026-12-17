@@ -4,7 +4,7 @@ import time
 import bpy
 from bpy.app.handlers import persistent
 
-EVENTS = ("depsgraph_update_post", "undo_pre", "undo_post", "redo_post", "load_post")
+EVENTS = ("depsgraph_update_post", "undo_pre", "undo_post", "redo_post", "load_post", "save_pre")
 _subs = {e: [] for e in EVENTS}
 _hooks = {}
 _registered = False

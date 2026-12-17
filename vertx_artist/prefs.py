@@ -20,6 +20,12 @@ class VertXPreferences(bpy.types.AddonPreferences):
         items=[('TOOLS', "Tools Panel", "Display in the left tools panel"),
                ('NPANEL', "N-Panel", "Display in the right properties panel")],
         default='TOOLS', update=_relocate)
+    color_grid_columns: bpy.props.IntProperty(
+        name="Color Grid Columns", description="Number of columns to use for grid color display (1: a list with names)",
+        default=1, min=1, max=100)
+    palette_grid_columns: bpy.props.IntProperty(
+        name="Palette Columns", description="Number of columns to use for palette grid display",
+        default=1, min=1, max=100)
     object_color_columns: bpy.props.IntProperty(
         name="Object Color Columns", description="Number of columns to use for grid object color display",
         default=4, min=2, max=100)
@@ -44,8 +50,12 @@ class VertXPreferences(bpy.types.AddonPreferences):
 
 
 def draw(layout, p):
-    """Every preference, in four groups (the add-on preferences and the colour panel's gear show this)."""
+    """Every preference, in five groups (the add-on preferences and the colour panel's gear show this)."""
     layout.prop(p, "panel_location")
+    col = layout.column(align=True)
+    col.label(text="Color Palettes")
+    col.prop(p, "color_grid_columns")
+    col.prop(p, "palette_grid_columns")
     col = layout.column(align=True)
     col.label(text="Object Colors")
     col.prop(p, "object_color_columns")

@@ -37,6 +37,7 @@ def test_subscribers_receive_events():
         assert got["depsgraph_update_post"] >= 1, got
         path = os.path.join(tempfile.mkdtemp(), "w.blend")
         bpy.ops.wm.save_as_mainfile(filepath=path, copy=True)
+        assert got["save_pre"] == 1, got
         bpy.ops.ed.undo_push(message="a")
         ob.location.x = 2
         bpy.ops.ed.undo_push(message="b")
@@ -92,6 +93,7 @@ def test_unregister_and_register_clean():
         watch.register()  # unregister dropped every subscriber: restore them all
         undo.register()
         vx.mod("core.table").register()
+        watch.subscribe("save_pre", vx.mod("palettes")._keep)
     for e in watch.EVENTS:
         assert _hook_count(e) == 1
 

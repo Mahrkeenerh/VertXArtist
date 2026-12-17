@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &1
+MonoBehaviour:
+  m_ObjectHideFlags: 52
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 1
+  m_Script: {fileID: 12323, guid: 0000000000000000e000000000000000, type: 0}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_Presets:
+  - m_Name: Sample 1
+    m_Color: {r: 0.1, g: 0.1, b: 0.1, a: 1}
+  - m_Name: Sample 2
+    m_Color: {r: 0.2, g: 0.2, b: 0.2, a: 1}
+  - m_Name: Sample 3
+    m_Color: {r: 0.3, g: 0.3, b: 0.3, a: 1}
+  - m_Name: Sample 4
+    m_Color: {r: 0.4, g: 0.4, b: 0.4, a: 1}
+  - m_Name: Sample 5
+    m_Color: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  - m_Name: Sample 6
+    m_Color: {r: 0.6, g: 0.6, b: 0.6, a: 1}
+  - m_Name: Sample 7
+    m_Color: {r: 0.7, g: 0.7, b: 0.7, a: 1}
+  - m_Name: Sample 8
+    m_Color: {r: 0.8, g: 0.8, b: 0.8, a: 1}
+  - m_Name: Sample 9
+    m_Color: {r: 0.9, g: 0.9, b: 0.9, a: 1}
+  - m_Name: Brick red
+    m_Color: {r: 0.8, g: 0.2, b: 0.1, a: 1}
+  - m_Name: 
+    m_Color: {r: 0, g: 0.5, b: 1, a: 0.5}
+  - m_Name: Žltá
+    m_Color: {r: 1, g: 0.9, b: 0, a: 1}

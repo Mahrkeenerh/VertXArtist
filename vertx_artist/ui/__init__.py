@@ -1,6 +1,6 @@
-"""The 3D View UI, laid out as v3.5.3: a header box (Set Color), an "HSV Adjust" box and an "Adjust Object Colors"
-box. In the left tool region (default) they are drawn above the tools; in the sidebar ("VertX Artist" tab) each is
-its own panel. Removed on purpose since v3.5.3: Checkpoint, Refresh, palettes (come back in M5), the pie menu.
+"""The 3D View UI, laid out as v3.5.3: a header box (Set Color), the colour palettes (ui/palettes.py), an "HSV Adjust"
+box and an "Adjust Object Colors" box. In the left tool region (default) they are drawn above the tools; in the sidebar
+("VertX Artist" tab) each is its own panel. Removed on purpose since v3.5.3: Checkpoint, Refresh, the pie menu.
 The "Color Layers" and "Effects" panels live in Properties > Object Data (ui/layers.py, ui/effects.py).
 New since v3.5.3: the "Active Layers" list (only when the meshes in scope use several layer names, or the one they use
 is switched off), the scrolling list box for long swatch lists, and Object Mode: the same boxes act on the selected
@@ -13,7 +13,7 @@ from .. import prefs
 from ..colors import live, setup
 from ..colors.ops import VERTX_OT_set_color
 from ..core import table
-from . import effects, layers
+from . import effects, layers, palettes
 
 LIST_MIN_ROWS = 3  # the list box's handle shrinks it down to this many rows
 
@@ -214,6 +214,7 @@ def draw_tools(self, context):
         return
     layout = self.layout
     draw_header(layout, context)
+    palettes.draw_palettes(layout, context)
     if table.usable_in(context):
         layout.separator(factor=0.5)
         draw_hsv(layout.box(), context)
@@ -243,10 +244,24 @@ class VERTX_PT_header(SidebarPanel, bpy.types.Panel):
         draw_header(self.layout, context)
 
 
+class VERTX_PT_palettes(SidebarPanel, bpy.types.Panel):
+    bl_label = "Color Palettes"
+    bl_idname = "VERTX_PT_palettes"
+    bl_order = 1
+    bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        return tool_mode(context)
+
+    def draw(self, context):
+        palettes.draw_palettes(self.layout, context)
+
+
 class VERTX_PT_hsv(SidebarPanel, bpy.types.Panel):
     bl_label = "HSV Adjust"
     bl_idname = "VERTX_PT_hsv"
-    bl_order = 1
+    bl_order = 2
 
     @classmethod
     def poll(cls, context):
@@ -264,7 +279,7 @@ class VERTX_PT_layers(SidebarPanel, bpy.types.Panel):
     off."""
     bl_label = "Active Layers"
     bl_idname = "VERTX_PT_layers"
-    bl_order = 2
+    bl_order = 3
 
     @classmethod
     def poll(cls, context):
@@ -277,7 +292,7 @@ class VERTX_PT_layers(SidebarPanel, bpy.types.Panel):
 class VERTX_PT_object_colors(SidebarPanel, bpy.types.Panel):
     bl_label = "Adjust Object Colors"
     bl_idname = "VERTX_PT_object_colors"
-    bl_order = 3
+    bl_order = 4
 
     @classmethod
     def poll(cls, context):
@@ -300,7 +315,10 @@ class VERTX_PT_preferences(bpy.types.Panel):
         prefs.draw(self.layout, prefs.get())
 
 
-SIDEBAR = (VERTX_PT_header, VERTX_PT_hsv, VERTX_PT_layers, VERTX_PT_object_colors)
+SIDEBAR = (VERTX_PT_header, VERTX_PT_palettes, VERTX_PT_hsv, VERTX_PT_layers, VERTX_PT_object_colors)
+
+
+ALWAYS = (VERTX_PT_preferences, VERTX_UL_swatches, palettes.VERTX_UL_palette) + layers.classes + effects.classes
 
 
 def relocate():
@@ -319,15 +337,15 @@ def relocate():
 
 
 def register():
-    """The popover, the list type, the Color Layers and Effects panels (in this order: Properties shows them so) always;
-    the colour UI where the preference puts it."""
-    for cls in (VERTX_PT_preferences, VERTX_UL_swatches) + layers.classes + effects.classes:
+    """The popover, the list types, the Color Layers and Effects panels (in this order: Properties shows them so)
+    always; the colour UI where the preference puts it."""
+    for cls in ALWAYS:
         bpy.utils.register_class(cls)
     relocate()
 
 
 def unregister():
     bpy.types.VIEW3D_PT_tools_active.remove(draw_tools)
-    for cls in SIDEBAR + (VERTX_PT_preferences, VERTX_UL_swatches) + layers.classes + effects.classes:
+    for cls in SIDEBAR + ALWAYS:
         if cls.is_registered:
             bpy.utils.unregister_class(cls)

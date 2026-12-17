@@ -93,38 +93,44 @@ class VERTX_OT_set_color(Whole, bpy.types.Operator):
         if self.use_static:  # copy the panel's colour in, so the redo panel shows what was used
             self.color = context.window_manager.vertx_settings.color
             self.use_static = False
-        gradients = stops.edited(context)  # gradient paths in Edit Mode: their selected pinned stops
-        pinned = sum(stops.color_selected(ob, self.color) for ob in gradients)
-        if pinned:
-            undo.store_file()  # (the stops live on the object: Edit Mode's undo steps store only meshes otherwise)
-        objs, _ = table.scope()  # no scan: Set Color needs no table
-        if not objs:
-            if not pinned:
-                self.report({'WARNING'}, "No pinned stop selected" if gradients else "No usable color layer")
-            return {'FINISHED'} if pinned else {'CANCELLED'}
-        warn_skipped(self)
-        rgb = attrs.to_u8(self.color)
-        total = 0
-        for ob, layer in objs:
-            value, mask = channels.written(rgb, channels.mode(ob.data, layer))
-            if not ob.data.is_editmode:  # Object Mode: every corner
-                rgba = attrs.read_all(ob, layer)
-                m = np.array(mask)
-                rgba[:, m] = value[m]
-                attrs.write_all(ob, layer, rgba)
-                total += len(rgba)
-                continue
-            bm = bmesh.from_edit_mesh(ob.data)
-            loops = selected_loops(bm)
-            if loops:
-                attrs.write_loops(loops, attrs.loop_layer(bm, layer), value, mask)
-                bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
-                total += len(loops)
-        if total == 0 and not pinned:
-            self.report({'WARNING'}, "Nothing selected")
-            return {'CANCELLED'}
-        table.mark_dirty(invalidate=True)
-        return {'FINISHED'}
+        return apply_color(self, context, self.color)
+
+
+def apply_color(op, context, color):
+    """Set Color's work (also a palette colour's check mark): the selected corners (Object Mode: every corner of the
+    selected meshes) and the selected pinned stops of gradient paths in Edit Mode get `color`; `op` reports."""
+    gradients = stops.edited(context)  # gradient paths in Edit Mode: their selected pinned stops
+    pinned = sum(stops.color_selected(ob, color) for ob in gradients)
+    if pinned:
+        undo.store_file()  # (the stops live on the object: Edit Mode's undo steps store only meshes otherwise)
+    objs, _ = table.scope()  # no scan: Set Color needs no table
+    if not objs:
+        if not pinned:
+            op.report({'WARNING'}, "No pinned stop selected" if gradients else "No usable color layer")
+        return {'FINISHED'} if pinned else {'CANCELLED'}
+    warn_skipped(op)
+    rgb = attrs.to_u8(color)
+    total = 0
+    for ob, layer in objs:
+        value, mask = channels.written(rgb, channels.mode(ob.data, layer))
+        if not ob.data.is_editmode:  # Object Mode: every corner
+            rgba = attrs.read_all(ob, layer)
+            m = np.array(mask)
+            rgba[:, m] = value[m]
+            attrs.write_all(ob, layer, rgba)
+            total += len(rgba)
+            continue
+        bm = bmesh.from_edit_mesh(ob.data)
+        loops = selected_loops(bm)
+        if loops:
+            attrs.write_loops(loops, attrs.loop_layer(bm, layer), value, mask)
+            bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
+            total += len(loops)
+    if total == 0 and not pinned:
+        op.report({'WARNING'}, "Nothing selected")
+        return {'CANCELLED'}
+    table.mark_dirty(invalidate=True)
+    return {'FINISHED'}
 
 
 def hsv_match(a, b, ignore, tol):

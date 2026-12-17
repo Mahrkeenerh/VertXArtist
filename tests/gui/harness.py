@@ -311,11 +311,12 @@ def _origin():
 
 
 # Offsets from _origin(), measured on screenshots of the factory layout at 1600x900 (Blender 5.2.5; tool region
-# TOOLS_WIDTH wide), with a usable layer (HSV Adjust and Adjust Object Colors shown). swatch: first field (dx, dy), column and row spacing; active: the
+# TOOLS_WIDTH wide), with a usable layer (HSV Adjust and Adjust Object Colors shown) and no palette (the palettes
+# block is its Import Palette / Create Palette row; the sidebar's Color Palettes panel closed). swatch: first field (dx, dy), column and row spacing; active: the
 # Active Color row, this many px above the first swatch row; icon: select button, px left of a swatch field.
-LAYOUT = {'TOOLS': dict(swatch=(53, 320, 70, 23), set=(275, 52), hue_plus=(274, 128), active=58, icon=31,
+LAYOUT = {'TOOLS': dict(swatch=(53, 351, 70, 23), set=(275, 52), hue_plus=(274, 159), active=58, icon=31,
                         first_run=(150, 81)),
-          'NPANEL': dict(swatch=(49, 293, 61, 23), set=(238, 54), hue_plus=(244, 125), active=52, icon=25)}
+          'NPANEL': dict(swatch=(49, 321, 61, 23), set=(238, 54), hue_plus=(244, 153), active=52, icon=25)}
 
 
 def button_xy(name):
@@ -344,9 +345,9 @@ def icon_dx():
 
 # The "Active Layers" toggles: first row's check box (dx, dy) from _origin() and the row spacing, measured on the
 # scene of test_layers.build() (box drawn above Adjust Object Colors in the tool region; own panel in the sidebar).
-LAYER_ROWS = {'TOOLS': (28, 263, 20), 'NPANEL': (27, 242, 21)}
+LAYER_ROWS = {'TOOLS': (28, 294, 20), 'NPANEL': (27, 270, 21)}
 # The skip line's Add and Convert buttons (dx of each, dy), same scene: both cases present, the active object usable.
-SKIP_BUTTONS = {'TOOLS': (253, 273, 369), 'NPANEL': (221, 243, 349)}
+SKIP_BUTTONS = {'TOOLS': (253, 273, 400), 'NPANEL': (221, 243, 377)}
 
 
 def layer_xy(row):
@@ -431,6 +432,7 @@ def watch_draws():
         return wrapped
     for name in ("draw_header", "draw_hsv", "draw_object_colors"):
         setattr(ui, name, wrap(getattr(ui, name)))
+    ui.palettes.draw_palettes = wrap(ui.palettes.draw_palettes)
     return draws, errors
 
 

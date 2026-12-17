@@ -25,7 +25,7 @@ def state():
                 if bpy.app.timers.is_registered(f)],
         wm=[n for n in ("vertx_swatches", "vertx_settings") if hasattr(bpy.types.WindowManager, n)],
         props=[f"{t.__name__}.{n}" for t, n in ((bpy.types.Object, "vertx_gradient"), (bpy.types.NodeTree, "vertx_stack"),
-                                                (bpy.types.Collection, "vertx_stack"))
+                                                (bpy.types.Collection, "vertx_stack"), (bpy.types.Palette, "vertx"))
                if hasattr(t, n)],
         idprops=[k for k in bpy.context.window_manager.keys() if k.startswith("vertx")],
         tool_region=[f.__name__ for f in getattr(bpy.types.VIEW3D_PT_tools_active.draw, "_draw_funcs", [])
@@ -39,8 +39,10 @@ def state():
 ALWAYS = ("VERTX_ARTIST_OT_set_color", "VERTX_ARTIST_OT_select_by_color", "VERTX_ARTIST_OT_adjust_hsv",
           "VERTX_ARTIST_OT_add_color_layer", "VERTX_ARTIST_OT_convert_color_layer", "VertXSwatch", "VertXSettings",
           "VertXPreferences", "VERTX_PT_preferences", "VERTX_ARTIST_OT_stack_create", "VERTX_ARTIST_OT_effect_add",
-          "VERTX_ARTIST_OT_stop_add", "VertXEffect", "VertXStack", "VertXGradient", "VERTX_PT_effects")
-SIDEBAR = ("VERTX_PT_header", "VERTX_PT_hsv", "VERTX_PT_object_colors")
+          "VERTX_ARTIST_OT_stop_add", "VertXEffect", "VertXStack", "VertXGradient", "VERTX_PT_effects",
+          "VERTX_ARTIST_OT_create_palette", "VERTX_ARTIST_OT_palette_apply", "VERTX_ARTIST_OT_export_palette",
+          "VertXPaletteColor", "VertXPalette")
+SIDEBAR = ("VERTX_PT_header", "VERTX_PT_palettes", "VERTX_PT_hsv", "VERTX_PT_object_colors")
 
 
 def test_enable_disable_cycles():
@@ -52,7 +54,7 @@ def test_enable_disable_cycles():
         bpy.context.view_layer.update()
         table.get()
         s = state()
-        assert len(s["handlers"]) == 5 and s["wm"] == ["vertx_swatches", "vertx_settings"] and len(s["props"]) == 3, s
+        assert len(s["handlers"]) == 6 and s["wm"] == ["vertx_swatches", "vertx_settings"] and len(s["props"]) == 4, s
         if location == 'TOOLS':  # the tool region's draw function, no sidebar panels
             assert s["tool_region"] == ["draw_tools"] and s["classes"] == list(ALWAYS), s
         else:
@@ -64,6 +66,6 @@ def test_enable_disable_cycles():
         s = state()
         assert s == dict(handlers=[], timers=[], wm=[], props=[], idprops=[], tool_region=[], classes=[]), s
         assert addon_utils.enable(PKG, default_set=False) is not None
-    assert len(state()["handlers"]) == 5, state()
+    assert len(state()["handlers"]) == 6, state()
     vx.mod("core.table").get()  # works again after the cycles
     assert len([s for s in vx.shown_swatches()]) == 7
