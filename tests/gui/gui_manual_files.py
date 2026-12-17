@@ -4,7 +4,8 @@ the Properties editor on the Object Data tab and the Effects panel drawing witho
 the README = what the operator selects. The M3 and M4 files (m3_*, m4_*) as the M2 files, with the Color Layers panel
 drawing too. The M5 files (m5_*) hold palettes (no other file does), drawn without errors, in Edit Mode or Object Mode;
 m5_c as the M4 gradient file. The M6 files (m6_*): m6_b in Edit Mode, the others in Object Mode; the README numbers
-of m6_a = what Clean Up and Flatten leave. One screenshot per file."""
+of m6_a = what Clean Up and Flatten leave. The M7 files (m7_*) as the M2 files, m7_d in Edit Mode. One screenshot per
+file."""
 import importlib.util
 import os
 import sys
@@ -41,11 +42,12 @@ def scenario():
         bpy.ops.wm.open_mainfile(filepath=os.path.join(MANUAL, make.folder(name), name + ".blend"))  # with its UI
         yield from drawn("viewport", f"{name} drawn")
         yield from wait_settled()
-        m2 = name.startswith(("m2_", "m3_", "m4_")) or name == "m5_c_gradient_stops"
+        m2 = name.startswith(("m2_", "m3_", "m4_", "m7_")) or name == "m5_c_gradient_stops"
         edit = (not m2 and name not in ("m5_b_object_mode", "m5_e_two_scenes", "m6_a_presets", "m6_c_color_space",
                                          "m6_d_channels_and_meshes")) or name in (
             "m2_f_selection_masks", "m2_h_tools_with_effects", "m2_i_heavy_effects", "m3_b_channel_tags",
-            "m3_f_mask_channels", "m3_h_two_channels", "m4_f_gradient_set_color", "m5_c_gradient_stops")
+            "m3_f_mask_channels", "m3_h_two_channels", "m4_f_gradient_set_color", "m5_c_gradient_stops",
+            "m7_d_edit_mode")
         draws[0] = effect_draws[0] = layer_draws[0] = 0
         if edit:
             yield from drawn()  # (redraws every area)

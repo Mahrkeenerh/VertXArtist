@@ -1888,6 +1888,174 @@ Mode, every face selected, Walls active: {n} colours in scope. Face select mode.
    (the second viewport shows the scene again, X-Ray off and overlays on). Ctrl+Z: back, its points selectable."""
 
 
+# --- Milestone 7: Bake, Upgrade v3.5 File -----------------------------------------------------------------------
+
+M7_INTRO = ("Bake is the button below the effect list (Properties > Object Data > Effects): it writes what the effects "
+            "show into a layer \"Baked\" on every mesh of the stack (the active and the render layer from then on) and "
+            "switches the effects off (the header's check box), so the viewport looks the same and now shows stored "
+            "colours. The base layer and the effects stay as they were: switch the effects on again, change them, Bake "
+            "again, and \"Baked\" is overwritten (a bake always starts from the base layer). A stack whose effects read "
+            "a layer \"Baked\" bakes into \"Baked.001\". Only the effects are baked, never your other modifiers. "
+            "With some effects hidden (eye closed) a dialog asks All / Only Visible. Bake is greyed out without an "
+            "effect (hover it: it says why). Upgrade v3.5 File (m7_e) is a red button below Set Color, shown only "
+            "while the file holds VertX Artist 3.5 data. Each is one Ctrl+Z, in Edit Mode too. "
+            "Effects is near the end of the Object Data tab: Ctrl+click its header to collapse every other panel. After "
+            "a bake the viewport shows \"Baked\" (the active layer), also once the effects are on again: a red row says "
+            "so, and its Show Base button goes back to the effects.")
+
+
+def first_corners(ob, layer="Color"):
+    """The shown colour of each face (its first corner), as display bytes, read after the effects."""
+    vx = addon()
+    bpy.context.view_layer.update()
+    rgba = vx.evaluated(ob, layer)
+    return [tuple(int(x) for x in rgba[p.loop_start][:3]) for p in ob.data.polygons]
+
+
+def m7_a_gradient_bake():
+    coll = collection("Wagons")
+    cols = [column(f"Column {i + 1}", (2 * i, 0, 0), (2 * i + 1, 1, i + 1), coll, levels=2 * (i + 1))
+            for i in range(3)]
+    make_stack(cols[0])
+    select_only(cols[0], cols[1:])  # (the new gradient spans the selected objects)
+    g = add_effect('GRADIENT')
+    g.gradient.vertx_gradient.stops[0].color = (0.1, 0.2, 0.8)
+    g.gradient.vertx_gradient.stops[1].color = (1.0, 0.9, 0.2)
+    finish_object_mode(cols[0])
+    tops = [first_corners(c)[-1] for c in cols]
+    return f"""Baking a gradient over several objects. Collection "Wagons": three white columns, heights 1, 2 and 3,
+with one gradient from blue at the bottom to yellow at the top of the tallest (Multiply): the short columns end darker.
+Their top faces show {', '.join(map(str, tops))}. Object Mode, "Column 1" active. {SHOWN}
+1. Hover Bake: its tooltip. Click it: no dialog. The Effects header's check box goes off (the panel greys), the
+   viewport looks the same. Color Layers of each column (click them): a new layer "Baked", active (highlighted) and
+   with the camera icon on; "Color" is unchanged. The top faces' "Baked" (the Spreadsheet, Face Corner, or the
+   console line above with "Baked"): {', '.join(map(str, tops))}.
+2. Ctrl+Z (once): "Baked" is gone from all three, the effects are on again. Ctrl+Shift+Z: back.
+3. Tick the Effects check box again: the viewport still shows "Baked", a red row says so. Click Show Base: the effects
+   on the base, live. Set the gradient's End to red, Bake: still one "Baked" per column (overwritten, no "Baked.001"),
+   the tops now reddish.
+4. Hide "Column 3" (its eye in the Outliner), set End to green, Bake, unhide it: it has the new "Baked" (green) too.
+5. Base Layer is still "Color" throughout (a bake never takes "Baked" as its input)."""
+
+
+def m7_b_hidden_effects():
+    coll = collection("Hidden")
+    base = rgb(200, 200, 200)
+    ob = plate("Tile", 2, 1, coll, size=1.0, color=base)
+    make_stack(ob)
+    red, blue = (1.0, 0.0, 0.0), (0.2, 0.4, 1.0)
+    add_effect('SOLID', color=red, blend='MIX', strength=0.5)
+    add_effect('SOLID', color=blue, blend='MULTIPLY', strength=1.0, visible=False)
+    vx = addon()
+    build = vx.mod("stack.build")
+    build.rebuild(vx.mod("stack.members").stack_of(ob))
+    finish_object_mode(ob)
+    bl = blends()
+    a = np.array(base[:3]) / 255
+    visible = bl["MIX"](a, np.array(red), 0.5)
+    both = bl["MULTIPLY"](visible, np.array(blue), 1.0)
+    return f"""The All / Only Visible dialog. "Tile" (2 faces, grey {base[:3]}): Solid Color red Mix 0.5 (shown), Solid
+Color (51, 102, 255) Multiply 1.0 (hidden: its eye closed). Shown now: {u8(visible)}. Object Mode.
+1. Bake: a dialog "Bake Effects", "Some effects are hidden", All / Only Visible, and a Bake button. Pick Only Visible,
+   Bake: "Baked" is {u8(visible)}, as the viewport showed. Ctrl+Z (once): no "Baked", the effects on.
+2. Bake, All: "Baked" is {u8(both)} (the hidden one included); its eye is still closed. Ctrl+Z.
+3. Open both eyes: Bake asks nothing. Ctrl+Z.
+4. Remove both effects (the - button): Bake is greyed out; hover it: "The stack has no effect to bake". Ctrl+Z
+   twice."""
+
+
+def m7_c_linked_duplicates():
+    coll = collection("Train")
+    a = plate("Wagon A", 4, 1, coll, size=1.0)
+    for name, x in (("Wagon B", 3.0), ("Wagon C", 6.0)):
+        o = bpy.data.objects.new(name, a.data)
+        o.location = (x, 0, 0)
+        coll.objects.link(o)
+    obs = [bpy.data.objects[n] for n in ("Wagon A", "Wagon B", "Wagon C")]
+    make_stack(a)
+    select_only(a, obs[1:])  # (the new gradient spans the selected objects)
+    add_effect('GRADIENT')
+    shown = {o.name: first_corners(o) for o in obs}
+    finish_object_mode(obs[1])
+    return f"""Linked duplicates. "Wagon A", "B" and "C" share one mesh (Object Data shows "3" users), side by side
+along X, with one gradient from black to white along all three (Multiply over white): each shows its own part of it,
+A {shown['Wagon A']}, B {shown['Wagon B']}, C {shown['Wagon C']} (faces left to right). Object Mode, "Wagon B" active.
+1. Bake: the shared mesh is baked once, with the active wagon's place: all three wagons now show B's colours
+   {shown['Wagon B']} (they share "Baked"), and the mesh still has 3 users (nothing was separated).
+2. Ctrl+Z. Click "Wagon C", Bake: all three show C's colours {shown['Wagon C']}. Ctrl+Z.
+3. Click the gradient's tube (not a wagon), Bake: the first wagon found is used (A). Ctrl+Z."""
+
+
+def m7_d_edit_mode():
+    coll = collection("Edit")
+    ob = plate("Plate", 8, 2, coll, size=2.0)
+    make_stack(ob)
+    g = add_effect('GRADIENT')
+    g.gradient.vertx_gradient.stops[0].color = (0.9, 0.1, 0.1)
+    finish(ob)
+    return """Baking in Edit Mode. "Plate" (8 x 2 white faces) with a gradient from red to white along it (Multiply);
+Edit Mode, face select, nothing selected.
+1. Select the half of the faces at the gradient's white end (+X) and move them left (G X -1, Enter): their colours follow the gradient live.
+2. Bake: still in Edit Mode; "Baked" is the active layer (Color Layers), the effects switched off, the viewport looks
+   the same (the moved faces' colours as they were shown).
+3. Ctrl+Z (once): "Baked" is gone, the effects on, still Edit Mode, the faces still moved. Ctrl+Shift+Z: baked again.
+4. Tab to Object Mode: "Baked" kept, the colours as baked. Ctrl+Z back through the bake: one step."""
+
+
+OLD_CHANNELS = ('RGBA', 'RGB', 'R', 'G', 'B', 'A', 'RG', 'RB', 'GB')  # v3.5.3's enum order (stored as the index)
+
+
+def old_layers(ob, tags):
+    """v3.5.3's layer list on an object, stored as v3.5.3 stored it (system properties): {layer: tag}."""
+    ob.bl_system_properties_get(do_create=True)["vrtxa_layers"] = [
+        {"name": n, "channels": OLD_CHANNELS.index(t)} for n, t in tags.items()]
+
+
+def m7_e_upgrade():
+    greys = [255, 180, 90, 20]
+    loco = grid("Loco", 4, 1, size=2.0)
+    paint(loco, "Trim", per_face(loco, [rgb(40, 60, 200)] * 4))
+    paint(loco, "Trim_alpha", per_face(loco, [rgb(g, g, g) for g in greys]))
+    paint(loco, "Dirt", per_face(loco, [rgb(g, g, g) for g in reversed(greys)]))
+    paint(loco, "Color_alpha", per_face(loco, [rgb(g, g, g) for g in greys]))
+    paint(loco, "Color", per_face(loco, [rgb(220, 120, 40)] * 4))
+    old_layers(loco, {"Color": 'RGBA', "Color_alpha": 'A', "Dirt": 'A', "Trim": 'RGB', "Trim_alpha": 'A'})
+    loco.bl_system_properties_get()["vrtxa_modification_stacks"] = [{"name": "Old Stack", "base_layer": 0}]
+    w1 = grid("Wagon 1", 2, 1, size=1.0, location=(0, 3, 0))
+    paint(w1, "Mask", per_face(w1, [rgb(200, 200, 200), rgb(60, 60, 60)]))
+    paint(w1, "Color", per_face(w1, [rgb(90, 160, 90)] * 2))
+    w2 = bpy.data.objects.new("Wagon 2", w1.data)
+    w2.location = (3, 3, 0)
+    bpy.context.scene.collection.objects.link(w2)
+    old_layers(w1, {"Color": 'RGBA', "Mask": 'RGBA'})  # (v3.5.3 kept layers per object: they may disagree)
+    old_layers(w2, {"Color": 'RGBA', "Mask": 'A'})
+    sc = bpy.context.scene
+    sc.name = "Main"
+    sp = sc.bl_system_properties_get(do_create=True)
+    sp["vrtxa_palettes"] = [{"name": "Livery", "index": 1, "palette_colors": [
+        {"name": "Orange", "color": [220 / 255, 120 / 255, 40 / 255]}, {"name": "Blue", "color": [40 / 255, 60 / 255, 200 / 255]}]}]
+    sp["vrtxa_static_color"] = [0.9, 0.1, 0.3]
+    second = bpy.data.scenes.new("Second")
+    second.bl_system_properties_get(do_create=True)["vrtxa_palettes"] = [{"name": "Signals", "palette_colors": [
+        {"name": "Red", "color": [1.0, 0.0, 0.0]}, {"name": "Green", "color": [0.0, 1.0, 0.0]}, {"color": [1.0, 1.0, 0.0]}]}]
+    finish_object_mode(loco)
+    return f"""Upgrading a VertX Artist 3.5 file (authored here the way v3.5.3 stores its data; the real v3.5.3
+fixture `tests/fixtures/v353_fixture.blend` works the same: open a copy of it). "Loco" (4 faces): "Color" (orange,
+RGBA), "Color_alpha" ('A' in v3.5: greys {greys} in RGB), "Dirt" ('A': greys {list(reversed(greys))}), "Trim" (blue,
+RGB), "Trim_alpha" ('A': greys {greys}), and an old colour transformation stack. "Wagon 1" and "Wagon 2" share a mesh
+whose "Mask" (greys 200, 60) is 'A' for Wagon 2 only. Palettes: "Livery" (Orange, Blue) in scene "Main", "Signals"
+(Red, Green and a yellow without a name) in scene "Second". Object Mode, "Loco" active.
+1. The VertX panel shows a red "Upgrade v3.5 File" below Set Color; click an empty spot (nothing selected): still there.
+   Hover it: its tooltip. No palettes are listed yet; the Color Layers list shows every layer as RGBA.
+2. Click it: the button is gone; the status bar says "Upgraded: 4 layer tags, 2 palettes". Palettes: "Livery" (Blue the
+   active row) and "Signals" (its third colour "Color", yellow). Loco: "Dirt" is A (click it: greys
+   {list(reversed(greys))}, now its alpha; its RGB white), "Trim" RGB, "Trim_alpha" A (converted: "Trim" is not RGBA),
+   "Color_alpha" left RGBA with its greys in RGB, and with it active "Bake Alpha" is offered below the list. Both
+   wagons: "Mask" is A (greys 200, 60).
+3. Ctrl+Z (once): the button is back, no palettes, every layer RGBA again with its greys in RGB. Ctrl+Shift+Z.
+4. Save under another name and open it: no button."""
+
+
 TRAINS = os.path.join(HERE, "trains")  # eight FBX trains (not in git): the models the owner tests with
 
 
@@ -1960,7 +2128,10 @@ SCENARIOS = [("a_distinct_colors", a_distinct), ("b_shade_families", b_families)
              ("m5_e_two_scenes", m5_e_two_scenes),
              ("m6_a_presets", m6_a_presets), ("m6_b_edit_mode", m6_b_edit_mode),
              ("m6_c_color_space", m6_c_color_space), ("m6_d_channels_and_meshes", m6_d_channels_and_meshes),
-             ("m6_e_pick_points", m6_e_pick_points)]
+             ("m6_e_pick_points", m6_e_pick_points),
+             ("m7_a_gradient_bake", m7_a_gradient_bake), ("m7_b_hidden_effects", m7_b_hidden_effects),
+             ("m7_c_linked_duplicates", m7_c_linked_duplicates), ("m7_d_edit_mode", m7_d_edit_mode),
+             ("m7_e_upgrade", m7_e_upgrade)]
 
 
 # --- reference for the README's numbers (no add-on code) ------------------------------------------------------
@@ -2016,7 +2187,7 @@ def set_view(name, color_type='VERTEX'):
                 bpy.ops.view3d.view_all(center=False)
         if name in VIEWS:
             sp.region_3d.view_location, sp.region_3d.view_distance = VIEWS[name]
-    if name.startswith(("m2_", "m3_", "m4_")) or name == "m5_c_gradient_stops":  # the Color Layers and Effects panels: Properties editor, Object Data tab
+    if name.startswith(("m2_", "m3_", "m4_", "m7_")) or name == "m5_c_gradient_stops":  # the Color Layers and Effects panels: Properties editor, Object Data tab
         for scr in bpy.data.screens:
             for area in scr.areas:
                 if area.type == 'PROPERTIES':
@@ -2025,7 +2196,8 @@ def set_view(name, color_type='VERTEX'):
 
 MILESTONES = {"m1": "Milestone 1: core colours", "m2": "Milestone 2: effects and gradients",
               "m3": "Milestone 3: color layers and views", "m4": "Milestone 4: tools and modes",
-              "m5": "Milestone 5: palettes", "m6": "Milestone 6: Reduce Colors"}
+              "m5": "Milestone 5: palettes", "m6": "Milestone 6: Reduce Colors",
+              "m7": "Milestone 7: Bake, Upgrade v3.5 File"}
 
 
 def folder(name):
@@ -2055,8 +2227,9 @@ def write_readme(sections):
                  "Each file opens with solid shading showing attribute colours. The VertX panel sits in the left tool "
                  "region (the default Panel Location); the files are saved with that region widened. If it shows only "
                  "icons, drag the tool region's right edge to the right.", ""]
-        if m in ("m2", "m3", "m4", "m5", "m6"):
-            lines += [{"m2": M2_INTRO, "m3": M3_INTRO, "m4": M4_INTRO, "m5": M5_INTRO, "m6": M6_INTRO}[m], ""]
+        if m in ("m2", "m3", "m4", "m5", "m6", "m7"):
+            lines += [{"m2": M2_INTRO, "m3": M3_INTRO, "m4": M4_INTRO, "m5": M5_INTRO, "m6": M6_INTRO,
+                       "m7": M7_INTRO}[m], ""]
         for name, text in sections:
             if folder(name) == m:
                 lines += [f"## {name}.blend" if name != "m6_trains" else "## Real trains", "", text, ""]

@@ -1,5 +1,6 @@
 """The single handler hub: one registration per Blender event, many subscribers, plus a debounce helper."""
 import time
+from contextlib import contextmanager
 
 import bpy
 from bpy.app.handlers import persistent
@@ -8,6 +9,17 @@ EVENTS = ("depsgraph_update_post", "undo_pre", "undo_post", "redo_pre", "redo_po
 _subs = {e: [] for e in EVENTS}
 _hooks = {}
 _registered = False
+_paused = [False]
+
+
+@contextmanager
+def paused():
+    """No subscriber is called meanwhile (Bake evaluates temporary objects the handlers would take for new meshes)."""
+    _paused[0] = True
+    try:
+        yield
+    finally:
+        _paused[0] = False
 
 
 def subscribe(event, fn, first=False):
@@ -24,6 +36,8 @@ def unsubscribe(event, fn):
 def _make_hook(event):
     @persistent
     def hook(*args):
+        if _paused[0]:
+            return
         for fn in list(_subs[event]):
             try:
                 fn(*args)

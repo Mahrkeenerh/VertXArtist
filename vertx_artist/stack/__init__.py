@@ -13,7 +13,7 @@ import bpy
 from ..core import undo, watch
 from ..gradients import objects, sync
 from ..gradients.sync import is_gradient
-from . import copies, members, model, ops
+from . import bake, copies, members, model, ops
 
 _counts = None  # (objects, collections, node groups, scenes) at the last look
 _seen = set()  # session uids of the objects and collections (Scene Collections too) at the last look
@@ -100,7 +100,7 @@ def _on_load(*_):
 
 def register():
     model.register()
-    for cls in ops.classes:
+    for cls in ops.classes + bake.classes:
         bpy.utils.register_class(cls)
     watch.subscribe("depsgraph_update_post", _on_depsgraph)
     for e in ("undo_post", "redo_post"):
@@ -113,6 +113,6 @@ def unregister():
     _counts = None
     if bpy.app.timers.is_registered(copies.tidy):
         bpy.app.timers.unregister(copies.tidy)
-    for cls in reversed(ops.classes):
+    for cls in reversed(ops.classes + bake.classes):
         bpy.utils.unregister_class(cls)
     model.unregister()

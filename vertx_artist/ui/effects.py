@@ -1,6 +1,7 @@
 """The "Effects" panel in Properties > Object Data, laid out as v3.5.3's Color Transformations: the switch for the
-whole stack in the header (and a gear for how gradients are drawn), the base layer, the effect list with its add / remove / move
-column (Copy Effects and Remove Effects at its foot), and the settings of the active effect below, with its mask row.
+whole stack in the header (and a gear for how gradients are drawn), the base layer, the effect list with its add /
+remove / move column (Copy Effects and Remove Effects at its foot), Bake (stack/bake.py), and the settings of the
+active effect below, with its mask row.
 A mesh without a stack gets the button that creates one
 (and Copy Effects beside it), or first the button that gives it a usable colour layer; a mesh whose collection's stack
 it does not run, the button that adds it; a gradient in no stack (pasted) the button that adds it."""
@@ -217,6 +218,7 @@ class VERTX_PT_effects(bpy.types.Panel):
                 row.operator("vertx_artist.stack_copy", text="", icon='COPYDOWN')
             return
         st = ng.vertx_stack
+        layout = self.layout.column()
         layout.active = st.enabled
         layout.prop(st, "base", text="Base Layer")
         if not is_gradient(ob):
@@ -240,6 +242,9 @@ class VERTX_PT_effects(bpy.types.Panel):
         col = side.column(align=True)
         col.operator("vertx_artist.stack_copy", text="", icon='COPYDOWN')
         col.operator("vertx_artist.stack_remove", text="", icon='TRASH')
+        self.layout.operator("vertx_artist.stack_bake", text="Bake", icon='CHECKMARK')  # (works while switched off too)
+        layout = self.layout.column()
+        layout.active = st.enabled
         e = st.active()
         if e is not None:
             draw_settings(layout, context, ng, e)

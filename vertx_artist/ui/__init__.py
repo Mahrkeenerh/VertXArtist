@@ -10,7 +10,7 @@ import math
 
 import bpy
 
-from .. import prefs
+from .. import migrate, prefs
 from ..colors import live, setup
 from ..colors.ops import VERTX_OT_set_color
 from ..core import table
@@ -35,7 +35,7 @@ def fix_object(context):
 
 def draw_header(layout, context):
     """Title with the preferences popover and the Set Color row; the first-run button when the active mesh has no
-    usable colour layer."""
+    usable colour layer; Upgrade v3.5 File while the file holds old data (migrate)."""
     settings = context.window_manager.vertx_settings
     box = layout.box()
     row = box.row()
@@ -51,6 +51,10 @@ def draw_header(layout, context):
     ob = fix_object(context)
     if ob is not None:
         setup.draw_fix(box, ob)
+    if migrate.has_old():  # (shown while the file holds v3.5.3 data, whatever is active)
+        row = box.row()
+        row.alert = True
+        row.operator("vertx_artist.upgrade", icon='FILE_REFRESH')
 
 
 def draw_skipped(layout, context):

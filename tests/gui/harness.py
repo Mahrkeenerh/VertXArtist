@@ -282,7 +282,9 @@ def setup_panel(location=None):
     LOCATION = location or LOCATION
     load_addon()
     vx.mod("prefs").get().panel_location = LOCATION
-    bpy.ops.wm.open_mainfile(filepath=vx.ROOT + "/docu/crocodile_demo.blend", load_ui=False)
+    path = crocodile()
+    bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
+    os.remove(path)
     yield from drawn("viewport", "the crocodile drawn")  # the screen is refreshed for the file: its UI can change now
     if LOCATION == 'TOOLS':
         yield from widen_tools(view3d())
@@ -293,6 +295,20 @@ def setup_panel(location=None):
     move(700, 400)
     yield from wait_settled()
     yield from drawn()
+
+
+def crocodile():
+    """A copy of docu/crocodile_demo.blend without its v3.5.3 data (the demo is an old file: the Upgrade v3.5 File
+    button would sit above the layout the tests click by), in SCRATCH, named per process (runs go in parallel). The
+    demo is opened, stripped and saved; the copy is opened, so no undo step leads back to the old data."""
+    bpy.ops.wm.open_mainfile(filepath=vx.ROOT + "/docu/crocodile_demo.blend", load_ui=False)
+    for idb in (*bpy.data.objects, *bpy.data.scenes):
+        sp = idb.bl_system_properties_get()
+        for k in [k for k in sp.keys() if k.startswith("vrtxa_")] if sp is not None else ():
+            del sp[k]
+    path = os.path.join(SCRATCH, f"crocodile_{os.getpid()}.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path, copy=True)
+    return path
 
 
 def load_addon():

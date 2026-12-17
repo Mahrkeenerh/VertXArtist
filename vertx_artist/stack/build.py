@@ -112,11 +112,18 @@ def _keep(b, old, new, target):
 def rebuild(ng):
     """Regenerate the group's nodes from its model, in place."""
     st = ng.vertx_stack
+    effects = [(i, e) for i, e in enumerate(st.effects) if shown(e)]
+    members.set_edit_display(ng, st.enabled and bool(effects))
+    fill(ng, st, effects, st.enabled)
+
+
+def fill(ng, st, effects, enabled):
+    """Fill group `ng` with the nodes of stack `st` running these (index, effect) pairs, switched on or off. Bake fills
+    a temporary group this way (stack/bake.py): the effects' `id_data` is still the stack, so their layers' tags
+    resolve."""
     ng.nodes.clear()
     b = B(ng)
     gi, go = b.new("NodeGroupInput"), b.new("NodeGroupOutput")
-    effects = [(i, e) for i, e in enumerate(st.effects) if shown(e)]
-    members.set_edit_display(ng, st.enabled and bool(effects))
     if not effects:
         b.con(go.inputs[0], gi.outputs[0])
         return
@@ -152,7 +159,7 @@ def rebuild(ng):
     has_base = b.sample(gi.outputs[0], 'BOOLEAN', exists, 0)
     on = b.new("FunctionNodeBooleanMath", operation='AND')
     b.con(on.inputs[0], has_base)
-    b.con(on.inputs[1], b.new("FunctionNodeInputBool", "enabled", boolean=st.enabled).outputs[0])
+    b.con(on.inputs[1], b.new("FunctionNodeInputBool", "enabled", boolean=enabled).outputs[0])
     switch = b.new("GeometryNodeSwitch", input_type='GEOMETRY')
     b.con(switch.inputs["Switch"], on.outputs[0])
     b.con(switch.inputs["False"], gi.outputs[0])
