@@ -798,8 +798,8 @@ def test_pinned_colours_live_on_the_points():
 
 
 def test_path_and_stop_size_preferences_scale_every_gradient():
-    """Gradient Path Size and Gradient Stop Size: factors on the tube radius (1.5% of the path's length at creation)
-    and the stop markers' (2.4 tube radii), live, display only."""
+    """Gradient Path Size and Gradient Stop Size: factors on the tube radius (0.034 times the square root of the
+    path's length) and the stop markers' (2.4 tube radii), live, display only."""
     ob, ng, gob = gradient_scene()
     assert bpy.ops.vertx_artist.effect_add(kind='GRADIENT') == {'FINISHED'}
     gobs = [e.gradient for e in ng.vertx_stack.effects]
@@ -808,9 +808,8 @@ def test_path_and_stop_size_preferences_scale_every_gradient():
         n = gobjects.display_modifier(g).node_group.nodes
         return n["radius"].outputs[0].default_value, n["stop"].outputs[0].default_value
 
-    def want(g, path=1.0, stop=1.0):
-        r = 0.015 * (g.data.vertices[0].co - g.data.vertices[1].co).length
-        return r * path, r * 2.4 * stop
+    def want(g, path=1.0, stop=1.0):  # (the group multiplies them by the square root of the path's current length)
+        return 0.034 * path, 0.034 * 2.4 * stop
 
     for g in gobs:
         assert np.allclose(sizes(g), want(g), atol=1e-6)
@@ -834,7 +833,8 @@ def test_an_error_on_restore_does_not_stop_the_handlers():
     c = bpy.data.collections.new("C")
     bpy.context.scene.collection.children.link(c)
     c.vertx_stack, bpy.context.scene.collection.vertx_stack = ng, None
-    del gobjects.display_modifier(gob).node_group[gobjects.RADIUS]
+    display = gobjects.display_modifier(gob).node_group
+    display.nodes.remove(display.nodes["stop"])
     stack = vx.mod("stack")
     stack._counts = None
     try:
@@ -847,6 +847,79 @@ def test_an_error_on_restore_does_not_stop_the_handlers():
     new = vx.strip("new", {"Base": GREY}, c)
     bpy.context.view_layer.update()
     assert members.stack_of(new) == ng
+
+
+def _thickness(gob):
+    """How far the gradient object's drawn geometry reaches off its (straight) path, in world space."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = gob.evaluated_get(dg)
+    me = ev.to_mesh()
+    try:
+        m = np.array(gob.matrix_world)
+        co = np.array([v.co[:] for v in me.vertices]) @ m[:3, :3].T + m[:3, 3]
+    finally:
+        ev.to_mesh_clear()
+    a, b = (np.array((gob.matrix_world @ v.co)[:]) for v in gob.data.vertices[:2])
+    d = (b - a) / np.linalg.norm(b - a)
+    off = (co - a) - np.outer((co - a) @ d, d)
+    return np.linalg.norm(off, axis=1).max()
+
+
+def test_tube_follows_the_paths_current_length():
+    """The tube and the stop markers scale with the square root of the path's current length (not its length at
+    creation): moving an end out to four times the length doubles them; scaling the object scales them with it."""
+    ob, ng, gob = gradient_scene()
+    bpy.context.view_layer.update()
+    t1 = _thickness(gob)
+    assert t1 > 0
+    v0, v1 = gob.data.vertices[0].co.copy(), gob.data.vertices[1].co.copy()
+    gob.data.vertices[1].co = v0 + 4 * (v1 - v0)
+    gob.data.update()
+    bpy.context.view_layer.update()
+    assert np.isclose(_thickness(gob), 2 * t1, rtol=0.02), (_thickness(gob), t1)
+    gob.data.vertices[1].co = v1
+    gob.data.update()
+    gob.scale = (3, 3, 3)
+    bpy.context.view_layer.update()
+    assert np.isclose(_thickness(gob), 3 * t1, rtol=0.02), (_thickness(gob), t1)
+
+
+def test_an_older_display_group_follows_the_paths_length_after_load():
+    """A display group of an older file (absolute radii in "radius" and "stop", the radius at creation in "vx_radius",
+    no length node) follows the square root of the path's length after load / undo / redo; so does one of the build
+    that scaled by the length itself (no square root node)."""
+    ob, ng, gob = gradient_scene()
+    bpy.context.view_layer.update()
+    t1 = _thickness(gob)
+    display = gobjects.display_modifier(gob).node_group
+    n = display.nodes
+    length = (gob.data.vertices[0].co - gob.data.vertices[1].co).length
+    for value, target in (("radius", "GeometryNodeCurvePrimitiveCircle"), ("stop", "GeometryNodeMeshIcoSphere")):
+        mul = next(x for x in n if x.bl_idname == target).inputs["Radius"].links[0].from_node
+        display.links.new(n[value].outputs[0], next(x for x in n if x.bl_idname == target).inputs["Radius"])
+        n.remove(mul)
+    n.remove(n["length"])
+    n.remove(n["sqrt"])
+    for value in ("radius", "stop"):  # the old absolute radii: 1.5% of the path's length at creation
+        n[value].outputs[0].default_value *= 0.015 / 0.034 * length
+    display["vx_radius"] = 0.015 * length
+    bpy.context.view_layer.update()
+    old = _thickness(gob)
+    assert np.isclose(old, t1 * 0.015 * length ** 0.5 / 0.034, rtol=0.02), (old, t1, length)
+    vx.mod("stack")._on_load()
+    assert "sqrt" in display.nodes and "vx_radius" not in display
+    assert np.isclose(display.nodes["radius"].outputs[0].default_value, 0.034)
+    bpy.context.view_layer.update()
+    assert np.isclose(_thickness(gob), t1, rtol=0.02)
+    # a group scaled by the length itself: its square root node missing
+    sq = n["sqrt"]
+    for link in list(sq.outputs[0].links):
+        display.links.new(n["length"].outputs[0], link.to_socket)
+    n.remove(sq)
+    gobjects.resize_all()
+    assert "sqrt" in display.nodes
+    bpy.context.view_layer.update()
+    assert np.isclose(_thickness(gob), t1, rtol=0.02)
 
 
 def test_restore_rewrites_no_size_that_is_already_right():

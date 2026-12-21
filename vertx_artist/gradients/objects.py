@@ -15,7 +15,8 @@ from . import model, nodes, sync
 from .path import COLOR, PINNED, START, STOP
 
 CORE, DISPLAY = "gradient_core", "gradient_display"  # MARKER values of its two groups
-RADIUS = "vx_radius"  # on the display group: the tube's radius at size 1 (1.5% of the path's length at creation)
+RADIUS = 0.034  # the tube's radius at size 1 per square root of the path's current length (nodes.scale_by_length):
+#   1.5% of a 5 m path; 4x the length draws it 2x as thick
 MARKER_RADIUS = 2.4  # a stop marker's radius, in tube radii at size 1
 
 
@@ -43,7 +44,6 @@ def create(collection, points, colors, name="Gradient"):
     core[MARKER] = CORE
     display = nodes.build_display("VertX Gradient Display", core)
     display[MARKER] = DISPLAY
-    display[RADIUS] = 0.015 * sum((Vector(a) - Vector(b)).length for a, b in zip(points, points[1:]))
     resize(display)
     md = ob.modifiers.new("VertX Gradient", 'NODES')
     md.node_group = display
@@ -57,13 +57,15 @@ def create(collection, points, colors, name="Gradient"):
 
 
 def resize(display):
-    """The tube's and the stop markers' radius in a display group: their own at size 1 times the Gradient Path Size
-    and Gradient Stop Size preferences, each written only where it differs."""
+    """The tube's and the stop markers' radius in a display group, per square root of the path's length: their own at
+    size 1 times the Gradient Path Size and Gradient Stop Size preferences, each written only where it differs. An
+    older file's group is brought to radii that follow the path's length first."""
+    nodes.scale_by_length(display)
     p = prefs.get()
     for name, size in (("radius", p.gradient_path_size), ("stop", MARKER_RADIUS * p.gradient_stop_size)):
         out = display.nodes[name].outputs[0]
-        if not math.isclose(out.default_value, display[RADIUS] * size, rel_tol=1e-6):
-            out.default_value = display[RADIUS] * size
+        if not math.isclose(out.default_value, RADIUS * size, rel_tol=1e-6):
+            out.default_value = RADIUS * size
 
 
 def resize_all():

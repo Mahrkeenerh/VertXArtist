@@ -5,7 +5,7 @@ colours in one Color Ramp ("ramp"; "ramp.path" is the same list evaluated on the
 ("smooth"), Soften ("soften") and the valid flag ("valid"). Display group: modifier on the gradient object; keeps the
 wire (tagged `vx_wire`) and adds a coloured tube with balls on pinned stops and bulges at percentage stops.
 """
-from ..core.nodes import SRGB_DECODE, new_tree, sk, srgb_group
+from ..core.nodes import SRGB_DECODE, B, new_tree, sk, srgb_group
 
 SAMPLES = 400
 SOFT_SEGS = 48
@@ -218,8 +218,8 @@ def build_core(name):
 
 def build_display(name, core):
     """Modifier group of the gradient object itself: keeps the wire (tagged `vx_wire`), adds a tube coloured by the
-    gradient (its radius in the "radius" node), balls on the pinned stops (radius in "stop") and bulges at the
-    percentage stops."""
+    gradient, balls on the pinned stops and bulges at the percentage stops. The tube's and the balls' radius are the
+    "radius" and "stop" values times the square root of the path's current length (`scale_by_length`)."""
     g, b, gi, go = new_tree(name, [("Geometry", "NodeSocketGeometry")], [("Geometry", "NodeSocketGeometry")])
     so = b.new("GeometryNodeSelfObject")
     oi = b.new("GeometryNodeObjectInfo", transform_space='ORIGINAL')
@@ -267,7 +267,31 @@ def build_display(name, core):
     b.con(j2.inputs[0], skin)
     b.con(j2.inputs[0], wire)
     b.con(go.inputs[0], j2.outputs[0])
+    scale_by_length(g)
     return g
+
+
+def scale_by_length(g):
+    """Make a display group's tube and ball radius its "radius" and "stop" values times the square root of the path's
+    current length (in the object's own space: its scale applies on top, as to the tube), so short paths are not drawn
+    tiny nor long ones huge. Added to a group of an older file: one with absolute radii (its "vx_radius", the radius at
+    creation, is dropped) or one scaled by the length itself."""
+    if "sqrt" in g.nodes:
+        return
+    b = B(g)
+    if "length" not in g.nodes:
+        kind = lambda t: next(n for n in g.nodes if n.bl_idname == t)
+        length = b.new("GeometryNodeCurveLength", "length")
+        b.con(length.inputs[0], kind("GeometryNodeCurveToMesh").inputs["Curve"].links[0].from_socket)
+        for value, target in (("radius", "GeometryNodeCurvePrimitiveCircle"), ("stop", "GeometryNodeMeshIcoSphere")):
+            b.con(kind(target).inputs["Radius"], b.math('MULTIPLY', g.nodes[value].outputs[0], length.outputs[0]))
+        g.pop("vx_radius", None)
+    length = g.nodes["length"].outputs[0]
+    root = b.new("ShaderNodeMath", "sqrt", operation='SQRT')
+    targets = [link.to_socket for link in length.links]
+    b.con(root.inputs[0], length)
+    for t in targets:
+        b.con(t, root.outputs[0])
 
 
 def _same(a, b):
