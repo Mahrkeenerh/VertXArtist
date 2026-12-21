@@ -147,11 +147,3 @@ Sample colors from anywhere in your Blender viewport
 # Community & Support
 
 **Questions? Issues? Feature Ideas?** → [GitHub Issues](https://github.com/Mahrkeenerh/VertXArtist/issues)
-
-
-
-# Extra: Batch Color Init Extension
-
-For users needing to initialize color attributes on multiple objects at once.
-
-See [batch_color_init/README.md](batch_color_init/README.md) or [GitHub Issue #10](https://github.com/Mahrkeenerh/VertXArtist/issues/10) for details.

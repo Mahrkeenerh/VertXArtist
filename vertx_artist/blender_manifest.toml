@@ -14,5 +14,4 @@ blender_version_min = "5.2.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
 [build]
-# v3.5.3 asset no longer used (Checkpoint icon).
-paths_exclude_pattern = ["__pycache__/", "/white_flag.png"]
+paths_exclude_pattern = ["__pycache__/"]
