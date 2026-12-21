@@ -7,11 +7,13 @@ active one and shown as a grey (core/channels.py `mode`): an 'A' layer; an R, G,
 (RGBA: its alpha). Every other layer is shown as stored (an R layer with the toggle off too: what the other channels
 hold stays visible).
 
-The modifier is added and removed only by the Color Layers operators (`update`, inside their undo step), on the objects
-of a mesh that has an 'A' layer or a view toggle on. What it shows is derived from the mesh alone, so the depsgraph
-handler only brings an existing modifier in step (`sync`: its inputs, and its viewport display off while nothing is
-shown, so it costs nothing): the active object's (and its linked duplicates') after every update (the active layer is
-picked there), every one after undo, redo and load. It is never rendered; an export that applies modifiers in
+The Color Layers operators add and remove it (`update`, inside their undo step) on the objects of a mesh that has an 'A'
+layer or a view toggle on. What it shows is derived from the mesh alone, so the depsgraph handler brings it in step
+(`sync`: its inputs, and its viewport display off while nothing is shown, so it costs nothing): the active object's (and
+its linked duplicates') after every update (the active layer is picked there), every one after undo, redo and load.
+`sync` also adds it when the active layer is shown as a grey and the object has none (a tagged mesh given to an object
+by Link Object Data, a script or an append; the modifier deleted by hand): derived state, so an undo step without it
+just gets it again. It is never rendered; an export that applies modifiers in
 viewport mode does see it (the layer's RGB is exported as the grey).
 """
 import bpy
@@ -83,12 +85,24 @@ def _inputs(md):
     return getattr(values, items["Layer"].identifier), getattr(values, items["Channel"].identifier)
 
 
+def _add(ob):
+    md = ob.modifiers.new(NAME, 'NODES')
+    md.node_group = group()
+    md.show_render = False
+    md.show_in_editmode = True
+    md.use_pin_to_last = True
+    return md
+
+
 def sync(ob):
-    """Bring the object's view modifier in step with its active layer; writes only what differs."""
+    """Bring the object's view modifier in step with its active layer (adding it if missing and needed); writes only
+    what differs."""
     md = modifier(ob)
-    if md is None:
-        return
     want = wanted(ob)
+    if md is None:
+        if want is None or ob.library is not None:
+            return
+        md = _add(ob)
     if md.show_viewport != (want is not None):
         md.show_viewport = want is not None
     if want is None:
@@ -115,11 +129,7 @@ def update(me):
     for ob in objects_of(me):
         md = modifier(ob)
         if needed(me) and md is None:
-            md = ob.modifiers.new(NAME, 'NODES')
-            md.node_group = group()
-            md.show_render = False
-            md.show_in_editmode = True
-            md.use_pin_to_last = True
+            _add(ob)
         elif md is not None and not needed(me):
             ob.modifiers.remove(md)
             continue
