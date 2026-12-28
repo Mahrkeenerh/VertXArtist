@@ -4,7 +4,7 @@
 
 Color whole models with vertex colors: live gradients and effects, masks, palettes and one-click color cleanup. No UVs, no textures.
 
-| [Superhive (Blender Market)](https://blendermarket.com/products/vertx-artist-vertex-painting-tools) | [Download](https://github.com/Mahrkeenerh/VertXArtist/releases/latest/download/vertx_artist.zip) |
+| [Superhive (Blender Market)](https://superhivemarket.com/products/vertx-artist) | [Download](https://github.com/Mahrkeenerh/VertXArtist/releases/latest/download/vertx_artist.zip) |
 | - | - |
 
 ![One plane, four liveries](/docu/hero.webp)
