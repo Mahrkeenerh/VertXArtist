@@ -1,149 +1,119 @@
-![Blender](https://img.shields.io/badge/blender%204.2%20+-%23F5792A.svg?style=for-the-badge&logo=blender&logoColor=white)
+![Blender](https://img.shields.io/badge/blender%205.2%20+-%23F5792A.svg?style=for-the-badge&logo=blender&logoColor=white)
 
 ![VertX Artist Banner](/gallery/banner_21-9.png)
 
-Straightforward Vertex Color Workflow for Blender - Direct access to powerful vertex painting tools
+Color whole models with vertex colors: live gradients and effects, masks, palettes and one-click color cleanup. No UVs, no textures.
 
-| [Blender Market](https://blendermarket.com/products/vertx-artist-vertex-painting-tools) | [Download](https://github.com/Mahrkeenerh/VertXArtist/releases/latest/download/vertx_artist.zip) |
+| [Superhive (Blender Market)](https://blendermarket.com/products/vertx-artist-vertex-painting-tools) | [Download](https://github.com/Mahrkeenerh/VertXArtist/releases/latest/download/vertx_artist.zip) |
 | - | - |
 
-# Welcome!
+![One plane, four liveries](/docu/hero.webp)
 
-VertX Artist is a fully-featured addon with a dedicated workflow. If you're new, some features might take a moment to learn, but it is well worth the effort!
-
-**Questions? Issues? Feature Ideas?** → [GitHub Issues](https://github.com/Mahrkeenerh/VertXArtist/issues)
+**Version 4.0 needs Blender 5.2 or newer.** On an older Blender, use [version 3.5.3](https://github.com/Mahrkeenerh/VertXArtist/releases).
 
 
 # Installation
 
-Standard Blender addon installation:
-1. Download the addon .zip file
-2. In Blender: Edit > Preferences > Add-ons > Install from Disk
-3. Select the downloaded .zip file
-4. Enable "VertX Artist" in the addon list
+1. Download the .zip file (do not unpack it)
+2. In Blender: Edit > Preferences > Add-ons > arrow in the top right corner > Install from Disk
+3. Select the .zip file
 
-# Core Features
+The color tools are in the left toolbar of the 3D View (press `T`), in Object Mode and Edit Mode. You can move them to the sidebar (`N`) in the preferences, behind the gear.
+**Color Layers** and **Effects** are in Properties > Object Data.
 
-## Channel-Based Color Layers
-
-Perfect for game engines where RGB stores color and Alpha stores data (roughness, metallic, AO, etc.)
-
-![Color Layers](/docu/layers_.gif)
-
-- Separate RGBA into individual channels (R, G, B, A, RGB, RG, RB, GB, RGBA)
-- Paint directly on specific channels
-- View a channel (alpha too) as grey, fold an old "_alpha" layer into its layer's alpha
-
-![Gamma Correction](/docu/gamma.png)
-
-- `Gamma correction` - Blender gamma color transformation, from `Raw` to `Standard`
-- `Inverse correction` - Inverse correction, from `Standard` to `Raw`
+To see vertex colors in Solid view, set Viewport Shading > Color to **Attribute**.
 
 
-## Object Color Adjustment & Refresh
+# Gradients
 
-Quickly recolor entire objects or adjust color-coded parts
+Shade a whole model with one gradient, without touching its colors. Your model keeps its few clean colors instead of ending up with millions of shades.
 
-![Adjust Object Colors](/docu/object_colors.gif)
+![Gradients](/docu/gradients.webp)
 
-- **Refresh** to detect all colors
-- Click any color to select all geometry with that color
-- Adjust colors directly - changes propagate to all instances of that color
-- **Checkpoint** system creates manual undo-steps for color adjustments
-
-**Important:** VertX Artist automatically updates when you work within the addon. If you make changes outside VertX Artist (native Blender tools, other addons, etc.), hit Refresh to update. Refresh is manual for external changes because it's computationally expensive on large models.
+- A gradient follows a path in the viewport. Move, extrude or bend the path like any mesh, and the colors follow live
+- One gradient runs across every mesh in the collection
+- Up to 32 color stops, along a straight, smooth or rounded path
+- Works on a selection too
 
 
+# Effects
 
-## HSV Adjustment Tools
+Stack gradients, solid colors and color layers over your model. Your own colors stay untouched underneath.
 
-Recolor objects without manual repainting - shift entire color schemes
+![Effects](/docu/effects.webp)
 
-![HSV Adjust](/docu/hsv_adjust.gif)
+- Reorder, hide, rename and mask every effect, with its own blend mode and strength
+- Set a mask straight from your selection
+- Aim an effect at single channels, or at alpha for fades
+- Copy a whole stack to another collection
+- **Bake** writes the result into a new layer, ready for export. The original layer and the effects stay
 
-- Shift Hue, Saturation and Value on selected geometry
-- Incremental adjustments with +/- buttons
-- Perfect for quick recoloring and color variations
-
-
-
-## Selection by Color
-
-Select all geometry with a specific color
-
-![Select by Color](/docu/color_select.gif)
-
-- Select vertices/faces by color with tolerance control
-- **HSV Ignore:** Select similar colors by ignoring specific channels
-  - Example: Ignore Saturation & Value to select all "red" vertices
-- **Tolerance:** In face select mode, how much of a face may have other colors (in vertex and edge mode, every vertex with a corner of the color is selected)
-- Additive selection mode for complex selections
+If some effects are hidden, Bake asks whether to include them. Pick **Only Visible** to get what you see.
 
 
+# Object Colors
 
-## Photoshop-Like Color Transformations
+Every color of the selected objects, in one list. Change one, and it changes everywhere.
 
-Non-destructive color adjustments with preview
+![Object Colors](/docu/object_colors.webp)
 
-![Color Transformations](/docu/color_transforms.gif)
-
-- Layer-based transformation stack (similar to Photoshop adjustment layers)
-- Preview changes with material system before applying
-- Blend modes: Mix, Multiply, Screen, Overlay, Add, and more
-- Apply stack to create new permanent color layer
-
-**Note:** Transformations are preview-only until you apply the stack.
+- Recolor any color live, on several objects at once
+- Click the arrow next to a color to select everything that has it, Shift+click to add another color
+- Shift hue, saturation and value of the selection with **HSV Adjust**, so light and dark shades stay related
 
 
+# Palettes
 
-## Alpha Gradients
+Keep your colors at hand and apply them with one click.
 
-Create fade effects, useful for asset shading
+![Palettes](/docu/palettes.webp)
 
-![Alpha Gradients](/docu/alpha_gradients_.gif)
-
-- Create alpha gradients
-- Set Negative/Positive axis values for gradient range
-- Works in Edit mode on multiple objects simultaneously
-
-
-
-## Color Palettes
-
-Maintain consistent color schemes across projects or different software
-
-![Custom Palettes](/docu/palettes.gif)
-
-- **Import:** .ccb (ColorCombo), .gpl (GIMP), .colors (Unity)
-- **Export** palettes to share across projects or software
-- Create and manage custom palettes directly in Blender
+- Drag a palette color onto an Object Color to replace it everywhere
+- Or select some faces and click the check mark next to a color
+- Import .gpl (GIMP), .ccb (3ds Max) and .colors (Unity)
+- Export .gpl and .ccb
+- Palettes are saved inside your .blend file
 
 
-## Enhanced Eyedropper
+# Color Layers
 
-Sample colors from anywhere in your Blender viewport
+Keep colors, masks and game data side by side on the same mesh.
 
-![Eyedropper](/docu/color_picker.gif)
+![Color Layers](/docu/color_layers.webp)
 
-- Sample colors from anywhere in Blender viewport (not just painted geometry)
-- Automatically copies hex code to clipboard (Windows/MacOS)
-- Click while sampling to select all geometry with that color
-- **Shortcut:** Alt+Shift+S (customizable in preferences)
-
+- Tag a layer with the channels it uses (such as RGB, R or A), and the color tools leave the other channels alone
+- View a single channel, or alpha, in grey
+- Pack channels from several layers into one, for example roughness, metallic and AO
 
 
-# Important Workflow Notes
+# Reduce Colors
 
-- **Refresh Colors:** Always hit Refresh if you see unexpected behavior or after making changes outside VertX Artist. Operations within VertX Artist auto-update, but external changes require manual Refresh.
+Turn thousands of colors back into a handful.
 
-- **Checkpoint:** Creates manual undo-steps for color adjustments. Takes some getting used to, but very useful for saving color states during your workflow, since regular color changes are not tracked by Blender's undo system.
+![Reduce Colors](/docu/reduce_colors.webp)
 
-- **Layer Override:** Available to manually edit channel assignments if needed (use with caution).
+- **Clean Up** merges colors that are almost the same
+- **Flatten** removes shading and keeps the main colors
+- **Auto** groups similar colors, shading included
+- **Manual** lets you choose how many colors remain, with a live preview
+- **Show Color Space** displays all your colors as points in an RGB cube or HSV cylinder
 
-![Layer Override](/docu/layer_override.png)
+
+# Upgrading from 3.5
+
+Your painted colors open as they are. Files made with 3.5 show a red **Upgrade v3.5 File** button in the VertX Artist panel. It brings over your palettes and channel settings. Save a copy of the file first.
+
+- Old color transformation stacks are not carried over. Apply them in 3.5 before you upgrade
+- Old alpha layers become real alpha. If a material read such a layer as a color, switch it to the layer's alpha
+- **Refresh** and **Checkpoint** are gone: colors refresh by themselves, and undo covers color changes
+- The eyedropper and the pie menu are gone. Use the eyedropper built into Blender's color picker
 
 
+# Known Issues
 
-# Community & Support
+- In Blender 5.2 and 5.3, undoing right after you delete a gradient or an effect can, in rare cases, crash Blender. This is a [Blender bug](https://projects.blender.org/blender/blender/issues/167406), fixed in Blender 5.4. Save before large changes to your effects.
 
-**Questions? Issues? Feature Ideas?** → [GitHub Issues](https://github.com/Mahrkeenerh/VertXArtist/issues)
+
+# Support
+
+**Questions? Issues? Feature ideas?** → [GitHub Issues](https://github.com/Mahrkeenerh/VertXArtist/issues)
