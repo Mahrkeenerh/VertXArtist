@@ -44,7 +44,7 @@ def _push():
     # Ctrl+Z empties the operator list before undo_pre (marker 0): push then.
     if bpy.context.mode != _mode or _op_marker() not in (_last_op, 0):
         return None
-    if any(w.modal_operators for w in bpy.context.window_manager.windows):
+    if watch.dragging():
         return DELAY  # e.g. a grab: a step now would record its half-done state; it pushes its own when it ends
     ov = view3d_override()
     try:

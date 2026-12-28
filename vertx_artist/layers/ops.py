@@ -20,15 +20,18 @@ _items = {}  # dynamic enum items of the channel sources, kept alive (Blender ne
 
 
 def mesh_ob(context):
-    """The active object if it is a mesh of ours to edit (not a gradient, not linked), else None."""
+    """The active object if it is a mesh of ours to edit (not a gradient, neither it nor its mesh linked), else
+    None."""
     ob = context.active_object
-    return ob if ob is not None and ob.type == 'MESH' and ob.library is None and not is_gradient(ob) else None
+    return ob if (ob is not None and ob.type == 'MESH' and ob.library is None and ob.data.library is None
+                  and not is_gradient(ob)) else None
 
 
 def targets(context):
     """One object per mesh of the selected objects and the active one (as v3.5.3's Bake Alpha)."""
     obs = [o for o in (*context.selected_objects, context.active_object) if o is not None]
-    return list({o.data: o for o in obs if o.type == 'MESH' and o.library is None and not is_gradient(o)}.values())
+    return list({o.data: o for o in obs if o.type == 'MESH' and o.library is None and o.data.library is None
+                 and not is_gradient(o)}.values())
 
 
 def new_layer(ob, name, rgba, tag='RGBA'):

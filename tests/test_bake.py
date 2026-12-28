@@ -3,8 +3,11 @@ Layer, a gradient over moved and rotated objects), hidden effects with All and O
 baking twice, linked duplicates, a hidden object, the user's modifiers and the channel view kept out, a stack reading
 "Baked", skipped meshes, Edit Mode, and nothing left behind.
 """
+import time
+
 import bmesh
 import bpy
+import numpy as np
 import vx
 from test_stack import BASE, MASK, SRC
 
@@ -292,3 +295,25 @@ def test_nothing_left_behind():
     bake()
     assert ids() == before
     bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def test_many_meshes_under_budget():
+    """300 meshes: 0.1 s with all of them evaluated together, over 2 s with an evaluation per mesh. Each gets its own
+    result."""
+    vx.reset_file()
+    part = bpy.data.collections.new("Part")
+    bpy.context.scene.collection.children.link(part)
+    obs = [vx.strip(f"S{i}", {"Base": np.roll(BASE, i, axis=0)}, part) for i in range(300)]
+    vx.activate(obs[0])
+    assert bpy.ops.vertx_artist.stack_create() == {'FINISHED'}
+    assert bpy.ops.vertx_artist.effect_add(kind='SOLID') == {'FINISHED'}
+    e = members.stack_of(obs[0]).vertx_stack.effects[0]
+    e.color, e.blend = (0.2, 0.6, 0.9), 'MULTIPLY'
+    some = (obs[0], obs[150], obs[299])
+    want = shown(*some)
+    t0 = time.perf_counter()
+    bake()
+    took = time.perf_counter() - t0
+    for ob, w in zip(some, want):
+        same(baked(ob), w, ob.name)
+    assert took < 1.0, f"{took:.2f} s"

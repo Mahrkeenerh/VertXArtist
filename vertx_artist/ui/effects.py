@@ -17,7 +17,8 @@ from ..stack.model import ICONS, KINDS
 from ..stack.ops import MASK_MODES
 
 
-TARGET_UNITS = 4  # width of a row's Target field ("Alpha" fits)
+NAME_SHARE = 0.4  # an effect row: the name's share of it
+TARGET_UNITS = 2.9  # and the width of its Target field, in UI units ("Alpha" and its arrow fit)
 
 
 class VERTX_UL_effects(bpy.types.UIList):
@@ -28,7 +29,7 @@ class VERTX_UL_effects(bpy.types.UIList):
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         e = item
-        split = layout.split(factor=0.4)  # the name keeps its share of the row in a narrow editor
+        split = layout.split(factor=NAME_SHARE)  # the name keeps its share of the row in a narrow editor
         row = split.row(align=True)
         row.operator("vertx_artist.effect_eye", text="", emboss=False,
                      icon='HIDE_OFF' if e.visible else 'HIDE_ON').index = index
@@ -36,14 +37,18 @@ class VERTX_UL_effects(bpy.types.UIList):
             row.label(text="(gradient deleted)", icon='ERROR')
         else:
             row.prop(e, "name", text="", emboss=False, icon=ICONS[e.kind])
-        right = split.row(align=True)
+        # A too narrow row shrinks all its fields alike; a split keeps the Target readable (at most 40 % of the space),
+        # and the blend mode and the strength share the rest.
+        unit = 20 * context.preferences.system.ui_scale
+        width = (1 - NAME_SHARE) * max(context.region.width - 4 * unit, unit)
+        right = split.split(factor=min(0.4, TARGET_UNITS * unit / width), align=True)
         right.active = e.visible
         sub = right.row(align=True)
-        sub.ui_units_x = TARGET_UNITS
         sub.alert = unused_target(e.id_data, e, self.base_tag) is not None  # (the settings box says why)
         sub.prop(e, "target", text="")
-        right.prop(e, "blend", text="")
-        right.prop(e, "strength", text="", slider=True)
+        rest = right.row(align=True)
+        rest.prop(e, "blend", text="")
+        rest.prop(e, "strength", text="", slider=True)
 
 
 class VERTX_MT_effect_add(bpy.types.Menu):

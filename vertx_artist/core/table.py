@@ -378,8 +378,10 @@ def mark_selection():
 def _on_quiet():
     """Timer, once things are quiet: rescan if the colours changed (not while our own live edit is recent and nothing
     else changed them: a picker may still be open, keep the order of its swatches), else re-read the selection counts
-    for the panel's Active row."""
-    if _dirty and _table is not None and _table.gen == _generation and FREEZE > own_age():
+    for the panel's Active row. Waits while a Grab or the like is running: a rescan would only stall it."""
+    if watch.dragging():
+        _debounce.call()
+    elif _dirty and _table is not None and _table.gen == _generation and FREEZE > own_age():
         _debounce.call(FREEZE - own_age())
     elif _dirty or _sel_dirty:
         get()

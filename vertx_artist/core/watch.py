@@ -73,6 +73,12 @@ def unregister():
     _registered = False
 
 
+def dragging():
+    """An operator like a Grab is running: a modal one that will push an undo step of its own when it ends. Modal
+    operators without one do not count: some add-ons keep such an operator running for good (key displays, say)."""
+    return any('UNDO' in op.bl_options for w in bpy.context.window_manager.windows for op in w.modal_operators)
+
+
 class Debounce:
     """Run fn once, `delay` seconds after the last call(). Re-arming restarts the wait."""
 

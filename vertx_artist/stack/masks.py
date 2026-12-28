@@ -14,7 +14,7 @@ on. The layer is created only on a mesh that gets some corner on, and never made
 import bmesh
 import numpy as np
 
-from ..core import attrs, channels, table
+from ..core import attrs, channels, table, watch
 from . import members
 
 NAME = "Mask"
@@ -37,8 +37,9 @@ def corner_selection(me):
 
 
 def _meshes(ng):
-    """One object per mesh of the stack (linked duplicates share their mask)."""
-    return list({ob.data: ob for ob in members.members(ng)}.values())
+    """One object per mesh of the stack (linked duplicates share their mask), library meshes left out: what is written
+    there is lost when the file is opened again."""
+    return list({ob.data: ob for ob in members.members(ng) if ob.data.library is None}.values())
 
 
 def _read(me, name):
@@ -96,7 +97,7 @@ def _write(ob, name, values, old, ch=3, white=False):
 
 def new_name(ng):
     """ "Mask", or "Mask.001", ...: the first name no mesh of the stack has."""
-    taken = {a.name for ob in _meshes(ng) for a in ob.data.attributes}
+    taken = {a.name for ob in members.members(ng) for a in ob.data.attributes}
     name, k = NAME, 0
     while name in taken:
         k += 1
@@ -171,10 +172,11 @@ _checked = [None, False]  # (what in_rgb last looked at, its answer): the Effect
 
 def in_rgb(ng, name):
     """The layer `name` is an RGBA layer (the effects read its alpha) holding no mask in its alpha (one value on every
-    corner of the stack's meshes) while its RGB varies: a mask painted in black and white, which they cannot read. Read once per change of the meshes
-    (an edit, undo, a live write of ours) and stops as soon as the answer is known."""
+    corner of the stack's meshes) while its RGB varies: a mask painted in black and white, which they cannot
+    read. Read once per change of the meshes (an edit, undo, a live write of ours), but not during a Grab or the like
+    (the last answer holds until it ends), and stops as soon as the answer is known."""
     key = (ng.session_uid, name, table.generation(), table.last_own_write())
-    if _checked[0] != key:
+    if _checked[0] != key and not (_checked[0] and _checked[0][:2] == key[:2] and watch.dragging()):
         _checked[:] = key, tag(ng, name) == 'RGBA' and _in_rgb(ng, name)
     return _checked[1]
 

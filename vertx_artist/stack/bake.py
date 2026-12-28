@@ -5,8 +5,8 @@ Layer's source, a mask) the first name it does not read is used instead ("Baked.
 
 The values are the stack's own result (masks, targets, alpha, display-space blend) and nothing else: each mesh is
 evaluated on a temporary object that has the member's mesh and place (its child, so that shear from a parent is
-kept) and a single modifier, running a temporary
-group filled from the stack's model (build.fill: every effect or the shown ones, switched on). The user's modifiers,
+kept) and a single modifier, running a temporary group (all of them in one evaluation: `_evaluate`)
+filled from the stack's model (build.fill: every effect or the shown ones, switched on). The user's modifiers,
 the channel view and the Reduce preview are never part of it, and nothing of the user's is switched for it; hidden
 objects bake too. In Edit Mode the temporary object gets a copy of the live edit mesh. The add-on's handlers are paused
 meanwhile (the temporary object would be taken for a new mesh joining a stack).
@@ -49,27 +49,33 @@ def _objects(ng, active):
     return list(out.values())
 
 
-def _evaluate(ob, group, base):
-    """(n_corners, 4) uint8: the base layer as `group` gives it on the object's mesh, placed as the object is."""
-    me = ob.data
-    copy = bpy.data.meshes.new("vx_bake") if me.is_editmode else None
-    tmp = bpy.data.objects.new("vx_bake", copy or me)
+def _evaluate(obs, group, base):
+    """[(n_corners, 4) uint8] of these objects: the base layer as `group` gives it on each one's mesh, placed as the
+    object is. All temporary objects are evaluated together: each addition makes Blender go over the whole scene."""
+    tmps, copies = [], []
     try:
-        if copy is not None:
-            bmesh.from_edit_mesh(me).to_mesh(copy)
-        tmp.parent = ob  # (a matrix set on it would lose the shear of a rotated child under an uneven scale)
-        tmp.modifiers.new("vx_bake", 'NODES').node_group = group
-        bpy.context.scene.collection.objects.link(tmp)
-        ev = tmp.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        result = ev.to_mesh()
-        try:
-            return attrs.colors_u8(result, base)
-        finally:
-            ev.to_mesh_clear()
+        for ob in obs:
+            me = ob.data
+            if me.is_editmode:
+                copies.append(bpy.data.meshes.new("vx_bake"))
+                bmesh.from_edit_mesh(me).to_mesh(copies[-1])
+                me = copies[-1]
+            tmp = bpy.data.objects.new("vx_bake", me)
+            tmps.append(tmp)
+            tmp.parent = ob  # (a matrix set on it would lose the shear of a rotated child under an uneven scale)
+            tmp.modifiers.new("vx_bake", 'NODES').node_group = group
+            bpy.context.scene.collection.objects.link(tmp)
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        out = []
+        for tmp in tmps:
+            ev = tmp.evaluated_get(depsgraph)
+            try:
+                out.append(attrs.colors_u8(ev.to_mesh(), base))
+            finally:
+                ev.to_mesh_clear()
+        return out
     finally:
-        bpy.data.objects.remove(tmp)
-        if copy is not None:
-            bpy.data.meshes.remove(copy)
+        bpy.data.batch_remove(tmps + copies)
 
 
 def _write(ob, name, rgba, tag):
@@ -111,7 +117,7 @@ def bake(ng, effects, name, active):
         try:
             group = new_tree("vx_bake", [("Geometry", "NodeSocketGeometry")], [("Geometry", "NodeSocketGeometry")])[0]
             build.fill(group, st, effects, True)
-            results = [(ob, _evaluate(ob, group, st.base)) for ob in todo]
+            results = list(zip(todo, _evaluate(todo, group, st.base)))
         finally:
             for g in set(bpy.data.node_groups) - before:  # the group, and shared ones it may have made
                 bpy.data.node_groups.remove(g)

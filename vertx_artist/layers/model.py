@@ -21,10 +21,10 @@ from . import views
 
 def meshes(ob, name):
     """The meshes a tag or view change of the layer `name` on this object applies to: its own and those of its stack
-    that have it."""
+    that have it (not library meshes: a change there is lost when the file is opened again)."""
     ng = members.stack_of(ob) if not is_gradient(ob) else None
     out = dict.fromkeys([ob.data, *(o.data for o in members.members(ng))] if ng else [ob.data])
-    return [me for me in out if name in me.color_attributes]
+    return [me for me in out if me.library is None and name in me.color_attributes]
 
 
 def rename(me, old, new):

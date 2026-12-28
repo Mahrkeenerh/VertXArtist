@@ -64,7 +64,8 @@ def collections_of(ng):
 
 def homes(scene):
     """{mesh object: its home stack} for the meshes (gradient objects included) of the scene that have one (a mesh in
-    several collections: the first found, depth first)."""
+    several collections: the first found, depth first). Not library objects: a modifier added there is lost when the
+    file is opened again."""
     out = {}
 
     def walk(c, ng):
@@ -72,14 +73,14 @@ def homes(scene):
             ng = c.vertx_stack
         if ng is not None:
             for ob in c.objects:
-                if ob.type == 'MESH' and ob not in out:
+                if ob.type == 'MESH' and ob.library is None and ob not in out:
                     out[ob] = ng
         for child in c.children:
             walk(child, ng)
     root = scene.collection
     if is_stack(root.vertx_stack):
         for ob in root.objects:
-            if ob.type == 'MESH':
+            if ob.type == 'MESH' and ob.library is None:
                 out[ob] = root.vertx_stack
     for child in root.children:
         walk(child, None)

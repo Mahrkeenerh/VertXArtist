@@ -35,7 +35,7 @@ import bpy
 import numpy as np
 
 from ..colors import live
-from ..core import attrs, table, undo
+from ..core import attrs, table, undo, watch
 from . import group, model
 
 MARK = attrs.SPACE   # on the collection and its meshes
@@ -639,7 +639,7 @@ def entering():
 
 
 def _join_now():
-    if any(w.modal_operators for w in bpy.context.window_manager.windows):
+    if watch.dragging():
         return 0.1
     ov = undo.view3d_override()
     if ov:

@@ -163,7 +163,8 @@ class VERTX_OT_base_show(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         ob, ng = context.active_object, context_stack(context)
-        return ng is not None and not is_gradient(ob) and ng.vertx_stack.base in ob.data.color_attributes
+        return (ng is not None and not is_gradient(ob) and ob.data.library is None
+                and ng.vertx_stack.base in ob.data.color_attributes)
 
     def execute(self, context):
         undo.flush()
