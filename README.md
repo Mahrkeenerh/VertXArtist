@@ -14,6 +14,8 @@ Color whole models with vertex colors: live gradients and effects, masks, palett
 
 # Installation
 
+**Upgrading from 3.5 or older? Remove the old VertX Artist first** (Preferences > Add-ons), then restart Blender. Version 4.0 does not replace it, and the two do not work side by side.
+
 1. Download the .zip file (do not unpack it)
 2. In Blender: Edit > Preferences > Add-ons > arrow in the top right corner > Install from Disk
 3. Select the .zip file
